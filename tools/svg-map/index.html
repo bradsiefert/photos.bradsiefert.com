@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SVG map</title>
+  </head>
+  <body>
+    <main class="map-app">
+      <header class="map-header">
+        <h1>SVG map</h1>
+        <p class="map-lede">
+          Draw a flat locator, then download the SVG. The photography site does not run this
+          tool. It only receives the file you give it.
+        </p>
+      </header>
+
+      <fieldset class="map-settings">
+        <legend>Map</legend>
+        <div class="map-settings-grid">
+          <label class="map-field map-field-wide">
+            Title
+            <input id="map-title" type="text" autocomplete="off" />
+          </label>
+          <label class="map-field map-field-wide">
+            Journal slug
+            <input
+              id="journal-slug"
+              type="text"
+              autocomplete="off"
+              placeholder="2025/grand-cayman"
+              spellcheck="false"
+            />
+          </label>
+          <label class="map-field">
+            Width
+            <input id="map-width" type="number" min="64" max="4096" step="1" />
+          </label>
+          <label class="map-field">
+            Height
+            <input id="map-height" type="number" min="64" max="4096" step="1" />
+          </label>
+          <label class="map-field">
+            Projection
+            <select id="map-projection">
+              <option value="mercator">Mercator</option>
+              <option value="equirectangular">Equirectangular</option>
+            </select>
+          </label>
+          <label class="map-field">
+            Padding
+            <input id="map-padding" type="number" min="0" max="1.5" step="0.01" />
+          </label>
+          <label class="map-field">
+            Minimum span
+            <input id="map-min-span" type="number" min="0.05" max="60" step="0.01" />
+          </label>
+          <div class="map-checks">
+            <label><input id="show-land" type="checkbox" /> Land</label>
+            <label><input id="show-lakes" type="checkbox" /> Lakes</label>
+          </div>
+        </div>
+        <p class="map-hint">
+          Padding is a fraction of the place span. Minimum span is in degrees, so one pin does
+          not zoom to a rooftop.
+        </p>
+      </fieldset>
+
+      <fieldset class="map-import">
+        <legend>Add places</legend>
+        <div class="map-import-grid">
+          <div class="map-field">
+            <label for="paste-lines">Name, latitude, longitude</label>
+            <textarea
+              id="paste-lines"
+              rows="5"
+              spellcheck="false"
+              placeholder="George Town, 19.296, -81.378"
+            ></textarea>
+            <button type="button" id="add-lines">Add lines</button>
+          </div>
+          <div class="map-field">
+            <label for="paste-geojson">GeoJSON points</label>
+            <textarea
+              id="paste-geojson"
+              rows="5"
+              spellcheck="false"
+              placeholder='{"type":"Feature","properties":{"name":"Rum Point"},"geometry":{"type":"Point","coordinates":[-81.282,19.36]}}'
+            ></textarea>
+            <button type="button" id="add-geojson">Add GeoJSON</button>
+          </div>
+        </div>
+      </fieldset>
+
+      <section class="map-places" aria-label="Places">
+        <h2>Places</h2>
+        <div id="location-columns" class="location-columns" hidden>
+          <span>Name</span>
+          <span>Latitude</span>
+          <span>Longitude</span>
+          <span>Mark</span>
+          <span>Label side</span>
+          <span>Nudge x</span>
+          <span>Nudge y</span>
+          <span></span>
+        </div>
+        <div id="location-list"></div>
+      </section>
+
+      <p id="map-status" class="map-status" aria-live="polite"></p>
+
+      <div id="span-warning" class="span-warning" hidden>
+        <p id="span-warning-text"></p>
+        <button type="button" id="use-equirectangular" class="button-secondary">
+          Use equirectangular
+        </button>
+      </div>
+
+      <p class="map-hint">
+        Click the preview to drop a place. Pick a dot or a pin, the label side, and a pixel
+        nudge when names sit on top of each other.
+      </p>
+      <div id="map-preview" class="map-preview"></div>
+
+      <div class="map-actions">
+        <button type="button" id="download-svg">Download SVG</button>
+        <button type="button" id="download-json" class="button-secondary">Download JSON</button>
+        <button type="button" id="load-sample" class="button-secondary">
+          Load Grand Cayman sample
+        </button>
+      </div>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
