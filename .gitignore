@@ -7,7 +7,11 @@ node_modules
 .output
 .env
 dist
+.next
+out
 .DS_Store
 # Local Netlify folder
 .netlify
 deno.lock
+
+tsconfig.tsbuildinfo

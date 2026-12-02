@@ -2,27 +2,27 @@
 
 ## Cursor Cloud specific instructions
 
-This is a **Nuxt 4** static photography portfolio (`photos.bradsiefert.com`). It is a
-frontend-only site with no backend, database, tests, or auth. Content is a set of
-`pages/*.vue` galleries plus `components/`, `layouts/`, and static assets in `public/`.
+This is a **Next.js** static photography portfolio (`photos.bradsiefert.com`). It is a
+frontend-only site with no backend, database, tests, or auth. Routes live in `app/`.
+Portfolio pages are People (`/`), Places, and Instant Film. Journal entries are photoset
+route files under `app/journal/`.
 
 ### Services
 
-Single service: the Nuxt dev server.
+Single service: the Next dev server.
 
-- Dev server: `pnpm run dev` → serves at http://localhost:3000/
-- Production static build (what Netlify runs): `pnpm run generate` (publishes to `dist/`)
-- Plain build / preview: `pnpm run build`, then `pnpm run preview`
+- Dev server: `pnpm run dev` → http://localhost:3000/
+- Production static build (what Netlify runs): `pnpm run build` (publishes `out/`)
+- The build writes `lib/image-dimensions.ts` and the manifest icons before `next build`.
+- Local `next dev` serves original image files. On Netlify, `next/image` URLs go to `/.netlify/images`.
 - No lint or test scripts are defined in `package.json`.
 
-### Non-obvious notes
+<!-- BEGIN:nextjs-agent-rules -->
 
-- First-time `nuxt dev`/`nuxt build` shows an **interactive telemetry prompt** that
-  blocks startup. Disable it non-interactively by exporting `NUXT_TELEMETRY_DISABLED=1`
-  (or run `npx nuxt telemetry disable` once). The update script does not set this, so
-  when starting the dev server in a fresh shell, prefix it: `NUXT_TELEMETRY_DISABLED=1 pnpm run dev`.
-- Image optimization provider is selected via `NUXT_IMAGE_PROVIDER` (see `nuxt.config.ts`):
-  defaults to `ipx` for local dev, and `netlify.toml` sets it to `netlify` for production
-  builds. Leave unset locally.
-- `pnpm install` runs a `postinstall` (`nuxt prepare`) that generates `.nuxt/` types; this
-  is expected.
+## This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
+<!-- END:nextjs-agent-rules -->
