@@ -1,0 +1,44 @@
+import type { Metadata } from "next";
+import { Portfolio } from "@/components/portfolio";
+import { SiteShell } from "@/components/site-shell";
+
+const photos = [
+  { src: "/portfolio/instant-film/instantfilm-2019-wolfpack-retreat.jpg", alt: "SX-70 portraits of my friends at our annual retreat" },
+  { src: "/portfolio/instant-film/instantfilm-nicole.jpg", alt: "SX-70 portraits of Nicole" },
+  { src: "/portfolio/instant-film/instantfilm-goyita.jpg", alt: "Studio portraits of Goyita shot on FB-100C and FB-3000b film" },
+  { src: "/portfolio/instant-film/instantfilm-tony-and-jimmy.jpg", alt: "Studio portraits of Tony Campolo and Jimmy Spencer Jr. shot on FB-100C film" },
+  { src: "/portfolio/instant-film/instantfilm-the83rd1.jpg", alt: "Studio portraits of Will shot on FB-100C and FB-3000b film" },
+  { src: "/portfolio/instant-film/instantfilm-the83rd2.jpg", alt: "Will portrait shot on FB-3000b film" },
+  { src: "/portfolio/instant-film/instantfilm-wolfpackretreat-nathanael1.jpg", alt: "Nathanael Filbert shot on expired Polaroid 661 film" },
+  { src: "/portfolio/instant-film/instantfilm-rabbitisland.jpg", alt: "Surfing at Rabbit Island shot on FB-100C film" },
+  { src: "/portfolio/instant-film/instantfilm-logansquare.jpg", alt: "Logan Square polardoids" },
+  { src: "/portfolio/instant-film/instantfilm-wolfpackretreat-josh2.jpg", alt: "Josh Stunkel double exposure portrait shot on FB-3000b film" },
+  { src: "/portfolio/instant-film/instantfilm-wolfpackretreat-jason.jpg", alt: "Jason Gerber double exposure portrait shot on FB-3000b film" },
+  { src: "/portfolio/instant-film/instantfilm-wolfpackretreat-nathanael2.jpg", alt: "Nathanael Filbert double exposure portrait shot on FB-3000b film" },
+  { src: "/portfolio/instant-film/instantfilm-wolfpackretreat-mike.jpg", alt: "Mike Mirza portrait shot on FB-3000b film" },
+  { src: "/portfolio/instant-film/instantfilm-wolfpackretreat-josh1.jpg", alt: "Josh Stunkel double exposure portrait shot on FB-3000b film" },
+  { src: "/portfolio/instant-film/instantfilm-wolfpackretreat-ab.jpg", alt: "Anthony Barlich double exposure portrait shot on FB-3000b film" },
+  { src: "/portfolio/instant-film/instantfilm-wolfpackretreat-truman.jpg", alt: "Josh Truman portrait shot on FB-3000b film" },
+  { src: "/portfolio/instant-film/instantfilm-wolfpackretreat-woods.jpg", alt: "Woods shot in black and white FB-3000b film" },
+  { src: "/portfolio/instant-film/instantfilm-lawrence.jpg", alt: "Lawrence Agyei portrait shot on FB-3000b film" },
+  { src: "/portfolio/instant-film/instantfilm-shiraz.jpg", alt: "Shirz at a party portrait shot on FB-3000b film" },
+  { src: "/portfolio/instant-film/instantfilm-thewomb.jpg", alt: "The Womb dance party shot on FB-3000b film" },
+  { src: "/portfolio/instant-film/instantfilm-nicole-wedding.jpg", alt: "Nicole wedding dance on Instax Wide Film" },
+  { src: "/portfolio/instant-film/instantfilm-2018holidayparty.jpg", alt: "2018 holiday party polaroids shot on Polaroid 600 film" },
+  { src: "/portfolio/instant-film/instantfilm-sawyermichigan.jpg", alt: "Keep Sawywer, MI Weird shot on Instax Wide Film" },
+  { src: "/portfolio/instant-film/instantfilm-selfportrait.jpg", alt: "Brad Siefert self portrait shot on FB-100C" },
+] as const;
+
+export const metadata: Metadata = {
+  title: "Instant Film",
+  alternates: { canonical: "/instantfilm" },
+};
+
+export default function Page() {
+  return (
+    <SiteShell showArrowHint>
+      <h1 className="visually-hidden">Instant Film</h1>
+      <Portfolio photos={photos} label="Instant film photos" />
+    </SiteShell>
+  );
+}

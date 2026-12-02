@@ -1,0 +1,125 @@
+.portfolio-slider {
+  position: relative;
+  max-height: 80vh;
+  overflow: visible;
+  background-color: transparent;
+}
+
+.portfolio-viewport {
+  overflow: hidden;
+  position: relative;
+}
+
+.portfolio:not(.portfolio-ready) .portfolio-viewport {
+  opacity: 0;
+}
+
+.portfolio-track {
+  display: flex;
+}
+
+.portfolio-track.is-animated {
+  transition: transform 600ms ease;
+}
+
+.portfolio-slide {
+  flex: 0 0 100%;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.portfolio-slide img {
+  width: 100%;
+  height: auto;
+  object-fit: contain;
+}
+
+.portfolio-arrow {
+  position: absolute;
+  top: 51%;
+  z-index: 10;
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  padding: 24px;
+  border: 0;
+  overflow: hidden;
+  opacity: 0;
+  font-size: 0;
+  cursor: pointer;
+  background-color: transparent;
+  background-repeat: no-repeat;
+  background-position: center;
+  filter: drop-shadow(0 0 8px rgb(8, 8, 8));
+  transition: opacity 0.3s ease, left 0.3s ease, right 0.3s ease;
+}
+
+.portfolio-arrow-prev {
+  left: 24px;
+  background-image: url("/images/icon-arrow-prev.svg");
+}
+
+.portfolio-arrow-next {
+  right: 24px;
+  background-image: url("/images/icon-arrow-next.svg");
+}
+
+.portfolio-slider:hover .portfolio-arrow-prev,
+.portfolio-slider:focus-within .portfolio-arrow-prev {
+  opacity: 0.88;
+  left: 12px;
+}
+
+.portfolio-slider:hover .portfolio-arrow-next,
+.portfolio-slider:focus-within .portfolio-arrow-next {
+  opacity: 0.88;
+  right: 12px;
+}
+
+.portfolio-arrow:hover,
+.portfolio-arrow:focus-visible {
+  opacity: 1;
+  outline: 2px solid var(--color-highlight-400);
+  outline-offset: 2px;
+}
+
+@media (max-width: 1023px) {
+  .portfolio:not(.portfolio-ready) .portfolio-viewport {
+    opacity: 1;
+  }
+
+  .portfolio-viewport {
+    overflow: visible;
+    max-height: none;
+  }
+
+  .portfolio-slider {
+    max-height: none;
+  }
+
+  .portfolio-track,
+  .portfolio-track.is-animated {
+    flex-direction: column;
+    transform: none !important;
+    transition: none;
+  }
+
+  .portfolio-slide {
+    flex: none;
+    width: 100%;
+    margin-bottom: 4px;
+  }
+
+  .portfolio-slide-clone,
+  .portfolio-arrow {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .portfolio-track.is-animated {
+    transition: none;
+  }
+}

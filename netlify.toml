@@ -1,9 +1,6 @@
 [build]
-  command = "pnpm run generate"
-  publish = "dist"
+  command = "pnpm run build"
+  publish = "out"
 
 [build.environment]
   NODE_VERSION = "24.22.1"
-  # Use Netlify Image CDN provider for production builds
-  NUXT_IMAGE_PROVIDER = "netlify"
-
