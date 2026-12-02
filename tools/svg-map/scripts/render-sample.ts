@@ -1,0 +1,145 @@
+import { readFileSync, writeFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { normalizeDocument } from "../src/document.ts";
+import { parseGeoJsonPoints, parsePlaceLines } from "../src/parse.ts";
+import {
+  frameLatitudeSpan,
+  invertMapPoint,
+  projectMapPoint,
+  renderMap,
+} from "../src/render.ts";
+import type { FeatureCollection, Geography, MapDocument } from "../src/types.ts";
+
+const root = resolve(import.meta.dirname, "..");
+
+function loadCollection(name: string): FeatureCollection {
+  const parsed: unknown = JSON.parse(readFileSync(resolve(root, "data", name), "utf8"));
+  if (!parsed || typeof parsed !== "object") throw new Error(`${name} is empty`);
+  const record = parsed as FeatureCollection;
+  if (record.type !== "FeatureCollection" || !Array.isArray(record.features)) {
+    throw new Error(`${name} is not a FeatureCollection`);
+  }
+  return record;
+}
+
+const geography: Geography = {
+  land: loadCollection("land.geojson"),
+  lakes: loadCollection("lakes.geojson"),
+};
+
+const failures: string[] = [];
+
+function check(label: string, condition: boolean): void {
+  if (!condition) failures.push(label);
+}
+
+const sample = normalizeDocument(
+  JSON.parse(readFileSync(resolve(root, "maps", "grand-cayman.json"), "utf8")),
+);
+const svg = renderMap(sample, geography);
+const landPaths = pathsWithClass(svg, "map-land");
+const dots = svg.match(/class="map-mark map-mark-dot"/g) ?? [];
+const pins = svg.match(/class="map-mark map-mark-pin"/g) ?? [];
+
+check("viewBox is 1080 by 420", svg.includes('viewBox="0 0 1080 420"'));
+check("land path is present", landPaths.length >= 1 && landPaths[0].length > 200);
+check("three dots", dots.length === 3);
+check("one pin", pins.length === 1);
+for (const name of ["George Town", "Seven Mile Beach", "Rum Point", "Stingray City"]) {
+  check(`label ${name}`, svg.includes(`>${name}<`));
+}
+check("no tile image", !svg.includes("<image"));
+check("journal slug is stored as a string attribute", svg.includes('data-journal-slug="sample/grand-cayman"'));
+
+const projected = projectMapPoint(sample, -81.378, 19.296);
+const inverted = projected ? invertMapPoint(sample, projected[0], projected[1]) : null;
+check(
+  "project and invert agree",
+  inverted !== null &&
+    projected !== null &&
+    Math.abs(inverted[0] + 81.378) < 0.02 &&
+    Math.abs(inverted[1] - 19.296) < 0.02 &&
+    projected[0] > 0 &&
+    projected[0] < 1080 &&
+    projected[1] > 0 &&
+    projected[1] < 420,
+);
+
+const lines = parsePlaceLines("George Town, Cayman, 19.2, -81.3\nnope\nRum Point, 19.36, -81.282\n");
+check("line parser keeps a comma inside the name", lines.places[0]?.name === "George Town, Cayman");
+check("line parser reads two places", lines.places.length === 2);
+check("line parser reports the bad line", lines.errors.length === 1);
+
+const geojson = parseGeoJsonPoints(
+  JSON.stringify({
+    type: "FeatureCollection",
+    features: [
+      {
+        type: "Feature",
+        properties: { name: "Bodden Town" },
+        geometry: { type: "Point", coordinates: [-81.25, 19.28] },
+      },
+    ],
+  }),
+);
+check("geojson parser reads a named point", geojson.places[0]?.name === "Bodden Town" && geojson.places[0]?.lng === -81.25);
+
+const wide: MapDocument = {
+  ...sample,
+  locations: [
+    { id: "south", name: "South", lat: 5, lng: 0, mark: "dot", labelAnchor: "e" },
+    { id: "north", name: "North", lat: 40, lng: 3, mark: "dot", labelAnchor: "w" },
+  ],
+};
+const span = frameLatitudeSpan(wide);
+check("wide latitude span is flagged by the threshold", span !== null && span > 20);
+
+const lakesDoc: MapDocument = {
+  id: "lake-michigan",
+  title: "Lake Michigan",
+  width: 1080,
+  height: 420,
+  projection: "mercator",
+  padding: 0.12,
+  minSpan: 1,
+  showLand: true,
+  showLakes: true,
+  locations: [
+    { id: "milwaukee", name: "Milwaukee", lat: 43.04, lng: -87.91, mark: "dot", labelAnchor: "w" },
+    { id: "muskegon", name: "Muskegon", lat: 43.23, lng: -86.25, mark: "dot", labelAnchor: "e" },
+  ],
+};
+const lakeSvg = renderMap(lakesDoc, geography);
+check("lakes draw on a Great Lakes frame", pathsWithClass(lakeSvg, "map-lake").length > 0);
+
+const outPath = "/tmp/grand-cayman.svg";
+writeFileSync(outPath, svg);
+
+const labels = [...svg.matchAll(/<text\b([^>]*)>([^<]*)<\/text>/g)].map((match) => {
+  const x = match[1].match(/\bx="([^"]+)"/)?.[1];
+  const y = match[1].match(/\by="([^"]+)"/)?.[1];
+  return `${match[2]} @ ${x},${y}`;
+});
+
+if (failures.length > 0) {
+  console.error(failures.join("\n"));
+  process.exit(1);
+}
+
+console.log(
+  `grand cayman: ${landPaths.length} land, ${dots.length} dots, ${pins.length} pins, ${svg.length} bytes`,
+);
+console.log(labels.join("\n"));
+console.log(`lakes: ${pathsWithClass(lakeSvg, "map-lake").length} shapes`);
+console.log(`wrote ${outPath}`);
+
+function pathsWithClass(source: string, className: string): string[] {
+  const found: string[] = [];
+  for (const match of source.matchAll(/<path\b([^>]*)>/g)) {
+    const attrs = match[1];
+    if (!attrs.includes(`class="${className}"`)) continue;
+    const d = attrs.match(/\bd="([^"]*)"/);
+    if (d) found.push(d[1]);
+  }
+  return found;
+}

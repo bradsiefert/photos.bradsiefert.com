@@ -1,0 +1,166 @@
+import type {
+  LabelAnchor,
+  Location,
+  MapDocument,
+  Mark,
+  Nudge,
+  ProjectionKind,
+} from "./types";
+
+export function slugify(value: string): string {
+  return value
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 80);
+}
+
+export function uniqueId(name: string, used: Set<string>): string {
+  const base = slugify(name) || "place";
+  if (!used.has(base)) return base;
+  let count = 2;
+  while (used.has(`${base}-${count}`)) count += 1;
+  return `${base}-${count}`;
+}
+
+export function createDocument(): MapDocument {
+  return {
+    id: "map",
+    title: "Untitled map",
+    width: 1080,
+    height: 420,
+    projection: "mercator",
+    padding: 0.28,
+    minSpan: 0.35,
+    showLand: true,
+    showLakes: true,
+    locations: [],
+  };
+}
+
+export function serializeDocument(doc: MapDocument): string {
+  const journalSlug = doc.journalSlug?.trim();
+  return JSON.stringify(
+    {
+      id: slugify(doc.title) || "map",
+      title: doc.title,
+      ...(journalSlug ? { journalSlug } : {}),
+      width: doc.width,
+      height: doc.height,
+      projection: doc.projection,
+      padding: doc.padding,
+      minSpan: doc.minSpan,
+      showLand: doc.showLand,
+      showLakes: doc.showLakes,
+      locations: doc.locations.map((location) => {
+        const nudge = location.nudge;
+        const hasNudge = nudge && (nudge.x !== 0 || nudge.y !== 0);
+        return {
+          id: location.id,
+          name: location.name,
+          lat: roundDegree(location.lat),
+          lng: roundDegree(location.lng),
+          mark: location.mark,
+          labelAnchor: location.labelAnchor,
+          ...(hasNudge ? { nudge: { x: nudge.x, y: nudge.y } } : {}),
+        };
+      }),
+    },
+    null,
+    2,
+  );
+}
+
+export function normalizeDocument(value: unknown): MapDocument {
+  const fallback = createDocument();
+  if (!value || typeof value !== "object") return fallback;
+  const record = value as Record<string, unknown>;
+  const title = stringOr(record.title, fallback.title);
+  const journalSlug = stringOr(record.journalSlug, "").trim();
+  const locations = Array.isArray(record.locations)
+    ? record.locations.flatMap((item) => normalizeLocation(item))
+    : [];
+  const used = new Set<string>();
+  const uniqueLocations = locations.map((location) => {
+    const id = location.id && !used.has(location.id) ? location.id : uniqueId(location.name, used);
+    used.add(id);
+    return { ...location, id };
+  });
+  return {
+    id: slugify(title) || "map",
+    title,
+    ...(journalSlug ? { journalSlug } : {}),
+    width: numberOr(record.width, fallback.width),
+    height: numberOr(record.height, fallback.height),
+    projection: projectionOr(record.projection),
+    padding: numberOr(record.padding, fallback.padding),
+    minSpan: numberOr(record.minSpan, fallback.minSpan),
+    showLand: record.showLand !== false,
+    showLakes: record.showLakes !== false,
+    locations: uniqueLocations,
+  };
+}
+
+function normalizeLocation(value: unknown): Location[] {
+  if (!value || typeof value !== "object") return [];
+  const record = value as Record<string, unknown>;
+  const lat = numberOr(record.lat, Number.NaN);
+  const lng = numberOr(record.lng, Number.NaN);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return [];
+  if (lat < -90 || lat > 90 || lng < -180 || lng > 180) return [];
+  const name = stringOr(record.name, "Place").trim() || "Place";
+  return [
+    {
+      id: stringOr(record.id, ""),
+      name,
+      lat,
+      lng,
+      mark: markOr(record.mark),
+      labelAnchor: anchorOr(record.labelAnchor),
+      ...nudgeOf(record.nudge),
+    },
+  ];
+}
+
+function nudgeOf(value: unknown): { nudge?: Nudge } {
+  if (!value || typeof value !== "object") return {};
+  const record = value as Record<string, unknown>;
+  const x = numberOr(record.x, 0);
+  const y = numberOr(record.y, 0);
+  if (!Number.isFinite(x) || !Number.isFinite(y) || (x === 0 && y === 0)) return {};
+  return { nudge: { x, y } };
+}
+
+function projectionOr(value: unknown): ProjectionKind {
+  return value === "equirectangular" ? "equirectangular" : "mercator";
+}
+
+function markOr(value: unknown): Mark {
+  return value === "pin" ? "pin" : "dot";
+}
+
+function anchorOr(value: unknown): LabelAnchor {
+  switch (value) {
+    case "n":
+    case "e":
+    case "s":
+    case "w":
+      return value;
+    default:
+      return "e";
+  }
+}
+
+function stringOr(value: unknown, fallback: string): string {
+  return typeof value === "string" ? value : fallback;
+}
+
+function numberOr(value: unknown, fallback: number): number {
+  return typeof value === "number" && Number.isFinite(value) ? value : fallback;
+}
+
+function roundDegree(value: number): number {
+  return Math.round(value * 1e6) / 1e6;
+}
