@@ -52,6 +52,7 @@ export type MapDocument = {
   badge?: string;
   boundary?: string;
   locatorRegion?: string;
+  extent?: [west: number, south: number, east: number, north: number];
   metrics: Metric[];
   regionName?: string;
   regionLat?: number;

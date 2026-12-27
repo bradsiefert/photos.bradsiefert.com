@@ -3,7 +3,7 @@
   "title": "Grand Teton National Park",
   "journalSlug": "2025/grand-teton-national-park",
   "width": 1080,
-  "height": 1320,
+  "height": 1040,
   "projection": "mercator",
   "padding": 0.16,
   "minSpan": 0.12,
@@ -16,6 +16,7 @@
   "badge": "teton-skyline",
   "boundary": "grand-teton",
   "locatorRegion": "Wyoming",
+  "extent": [-111.08, 43.42, -110.42, 44.02],
   "showLand": true,
   "showLakes": true,
   "showTerrain": true,
@@ -62,9 +63,10 @@
       "lat": 43.90478,
       "lng": -110.640859,
       "mark": "dot",
-      "labelAnchor": "e",
+      "labelAnchor": "n",
       "role": "stop",
-      "leg": "drive"
+      "leg": "drive",
+      "nudge": { "x": 18, "y": -8 }
     },
     {
       "id": "grand-teton",

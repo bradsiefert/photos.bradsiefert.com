@@ -1,0 +1,144 @@
+type Box = {
+  name: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+};
+
+type Circle = {
+  cx: number;
+  cy: number;
+  r: number;
+};
+
+export function journeyLayoutIssues(svg: string): string[] {
+  const issues: string[] = [];
+  const view = svg.match(/viewBox="0 0 ([0-9.]+) ([0-9.]+)"/);
+  const width = view ? Number(view[1]) : 0;
+  const height = view ? Number(view[2]) : 0;
+  const map = circleFrom(svg, "journey-map-disk");
+  const locator = locatorCircle(svg);
+  const card = cardRect(svg);
+  if (!map) issues.push("map circle is missing");
+  if (!locator) issues.push("locator is missing");
+  if (!card) issues.push("card is missing");
+  if (locator && card && circleHitsRect(locator, card)) issues.push("locator is covered by the card");
+  if (locator && (locator.cx - locator.r < 0 || locator.cy - locator.r < 0 || locator.cx + locator.r > width || locator.cy + locator.r > height)) {
+    issues.push("locator is outside the canvas");
+  }
+
+  const labels = labelBoxes(svg);
+  const dots = markCircles(svg);
+  const route = routePoints(svg);
+  for (const label of labels) {
+    if (map && !boxInsideCircle(label, map, 8)) issues.push(`label outside the frame: ${label.name}`);
+    if (dots.some((dot) => boxHitsCircle(label, dot))) issues.push(`label overlaps a dot: ${label.name}`);
+    if (route.some((point) => pointInBox(point, label, 6))) issues.push(`label overlaps the route: ${label.name}`);
+  }
+  for (let i = 0; i < labels.length; i++) {
+    for (let j = i + 1; j < labels.length; j++) {
+      if (boxesOverlap(labels[i], labels[j])) {
+        issues.push(`labels overlap: ${labels[i].name} / ${labels[j].name}`);
+      }
+    }
+  }
+  return issues;
+}
+
+function circleFrom(svg: string, className: string): Circle | null {
+  const match = svg.match(new RegExp(`<circle class="${className}" cx="([^"]+)" cy="([^"]+)" r="([^"]+)"`));
+  if (!match) return null;
+  return { cx: Number(match[1]), cy: Number(match[2]), r: Number(match[3]) };
+}
+
+function locatorCircle(svg: string): Circle | null {
+  const match = svg.match(/<g class="journey-locator" data-cx="([^"]+)" data-cy="([^"]+)" data-r="([^"]+)"/);
+  if (!match) return null;
+  return { cx: Number(match[1]), cy: Number(match[2]), r: Number(match[3]) };
+}
+
+function cardRect(svg: string): Box | null {
+  const match = svg.match(/<rect class="journey-card-surface" x="([^"]+)" y="([^"]+)" width="([^"]+)" height="([^"]+)"/);
+  if (!match) return null;
+  return { name: "card", x: Number(match[1]), y: Number(match[2]), width: Number(match[3]), height: Number(match[4]) };
+}
+
+function labelBoxes(svg: string): Box[] {
+  const boxes: Box[] = [];
+  for (const match of svg.matchAll(/<text class="journey-label"([^>]*)>([^<]*)<\/text>/g)) {
+    const attrs = match[1];
+    const name = match[2];
+    const x = Number(attrs.match(/\bx="([^"]+)"/)?.[1]);
+    const y = Number(attrs.match(/\by="([^"]+)"/)?.[1]);
+    const fontSize = Number(attrs.match(/font-size="([^"]+)"/)?.[1] ?? 28);
+    const anchor = attrs.match(/text-anchor="([^"]+)"/)?.[1] ?? "start";
+    const baseline = attrs.match(/dominant-baseline="([^"]+)"/)?.[1] ?? "middle";
+    const width = Math.max(fontSize, name.length * fontSize * 0.58);
+    const height = fontSize * 1.15;
+    let left = x;
+    if (anchor === "end") left -= width;
+    if (anchor === "middle") left -= width / 2;
+    let top = y - height / 2;
+    if (baseline === "auto") top = y - height;
+    if (baseline === "hanging") top = y;
+    boxes.push({ name, x: left, y: top, width, height });
+  }
+  return boxes;
+}
+
+function markCircles(svg: string): Circle[] {
+  const circles: Circle[] = [];
+  for (const match of svg.matchAll(/<g class="journey-(?:stop|landmark)"[\s\S]*?<circle cx="([^"]+)" cy="([^"]+)" r="([^"]+)"/g)) {
+    circles.push({ cx: Number(match[1]), cy: Number(match[2]), r: Number(match[3]) });
+  }
+  return circles;
+}
+
+function routePoints(svg: string): Array<[number, number]> {
+  const points: Array<[number, number]> = [];
+  for (const match of svg.matchAll(/<path class="journey-route"[^>]* d="([^"]+)"/g)) {
+    const nums = [...match[1].matchAll(/-?\d+(?:\.\d+)?/g)].map((item) => Number(item[0]));
+    for (let i = 0; i + 1 < nums.length; i += 2) points.push([nums[i], nums[i + 1]]);
+  }
+  return points;
+}
+
+function boxInsideCircle(box: Box, circle: Circle, inset: number): boolean {
+  const corners: Array<[number, number]> = [
+    [box.x, box.y],
+    [box.x + box.width, box.y],
+    [box.x, box.y + box.height],
+    [box.x + box.width, box.y + box.height],
+  ];
+  const limit = (circle.r - inset) * (circle.r - inset);
+  return corners.every(([x, y]) => {
+    const dx = x - circle.cx;
+    const dy = y - circle.cy;
+    return dx * dx + dy * dy <= limit;
+  });
+}
+
+function boxHitsCircle(box: Box, circle: Circle): boolean {
+  const nearestX = Math.max(box.x, Math.min(circle.cx, box.x + box.width));
+  const nearestY = Math.max(box.y, Math.min(circle.cy, box.y + box.height));
+  const dx = circle.cx - nearestX;
+  const dy = circle.cy - nearestY;
+  return dx * dx + dy * dy < (circle.r + 3) * (circle.r + 3);
+}
+
+function boxesOverlap(a: Box, b: Box): boolean {
+  return a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y;
+}
+
+function pointInBox(point: [number, number], box: Box, pad: number): boolean {
+  return point[0] >= box.x - pad && point[0] <= box.x + box.width + pad && point[1] >= box.y - pad && point[1] <= box.y + box.height + pad;
+}
+
+function circleHitsRect(circle: Circle, rect: Box): boolean {
+  const nearestX = Math.max(rect.x, Math.min(circle.cx, rect.x + rect.width));
+  const nearestY = Math.max(rect.y, Math.min(circle.cy, rect.y + rect.height));
+  const dx = circle.cx - nearestX;
+  const dy = circle.cy - nearestY;
+  return dx * dx + dy * dy < circle.r * circle.r;
+}

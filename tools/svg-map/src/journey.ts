@@ -7,8 +7,10 @@ import type {
   FeatureCollection,
   Geography,
   Geometry,
+  LabelAnchor,
   Location,
   MapDocument,
+  Metric,
   ThemeKind,
 } from "./types";
 
@@ -30,13 +32,29 @@ type Palette = {
   locatorFocus: string;
 };
 
-type JourneyLayout = {
+export type JourneyLayout = {
   width: number;
   height: number;
   projection: GeoProjection;
   mapCx: number;
   mapCy: number;
   mapR: number;
+  locatorCx: number;
+  locatorCy: number;
+  locatorR: number;
+  cardX: number;
+  cardY: number;
+  cardW: number;
+  cardH: number;
+  margin: number;
+};
+
+type LabelBox = {
+  name: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
 };
 
 const LIGHT: Palette = {
@@ -45,7 +63,7 @@ const LIGHT: Palette = {
   park: "#c8c2b6",
   water: "#f7f8f8",
   waterEdge: "#8d99a1",
-  contour: "#b3ada3",
+  contour: "#9c968c",
   ink: "#1b1b1b",
   muted: "#8a847c",
   route: "#1b1b1b",
@@ -63,7 +81,7 @@ const DARK: Palette = {
   park: "#525252",
   water: "#101010",
   waterEdge: "#8b969c",
-  contour: "#5c5c5c",
+  contour: "#6a6a6a",
   ink: "#f3f1ec",
   muted: "#7a756e",
   route: "#f3f1ec",
@@ -75,11 +93,16 @@ const DARK: Palette = {
   locatorFocus: "#ece8e1",
 };
 
+const MARGIN = 48;
+const MAP_R = 392;
+const LOCATOR_R = 126;
+const CARD_PAD = 32;
+
 export function renderJourney(doc: MapDocument, geography: Geography, theme: ThemeKind = doc.theme): string {
   const layout = journeyLayout(doc);
   const palette = theme === "dark" ? DARK : LIGHT;
   const width = layout?.width ?? 1080;
-  const height = layout?.height ?? 1320;
+  const height = layout?.height ?? 1080;
   const title = escapeXml(doc.title.trim() || "Map");
   const slug = doc.journalSlug?.trim();
   const slugAttr = slug ? ` data-journal-slug="${escapeXml(slug)}"` : "";
@@ -103,7 +126,7 @@ export function renderJourney(doc: MapDocument, geography: Geography, theme: The
           .map((line) => {
             const d = contourPath(line, (lng, lat) => finitePoint(layout.projection([lng, lat])));
             if (!d) return "";
-            return `<path class="journey-contour" d="${d}" fill="none" stroke="${paint("--map-contour", palette.contour)}" stroke-width="0.7" />`;
+            return `<path class="journey-contour" d="${d}" fill="none" stroke="${paint("--map-contour", palette.contour)}" stroke-width="0.85" />`;
           })
           .join("")
       : "";
@@ -112,14 +135,16 @@ export function renderJourney(doc: MapDocument, geography: Geography, theme: The
 
   const stops = doc.locations.filter((location) => location.role !== "landmark" && usable(location));
   const landmarks = doc.locations.filter((location) => location.role === "landmark" && usable(location));
+  const numbered = doc.showRoute;
   const route = doc.showRoute ? routeMarkup(stops, layout, palette, geography) : "";
+  const placed = placeMarks(stops, landmarks, layout);
   const marks = [
-    ...stops.map((location, index) => stopMarkup(location, index + 1, layout, palette)),
-    ...landmarks.map((location) => landmarkMarkup(location, layout, palette)),
+    ...stops.map((location, index) => stopMarkup(location, numbered ? index + 1 : null, layout, palette, placed)),
+    ...landmarks.map((location) => landmarkMarkup(location, layout, palette, placed)),
   ].join("");
 
-  const locator = locatorMarkup(doc, geography, palette);
-  const card = cardMarkup(doc, palette);
+  const locator = locatorMarkup(doc, geography, palette, layout);
+  const card = cardMarkup(doc, palette, layout);
 
   return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" class="map-journey" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" role="img" overflow="hidden"${slugAttr}>
@@ -131,6 +156,7 @@ export function renderJourney(doc: MapDocument, geography: Geography, theme: The
 .journey-water { fill: var(--map-water, ${palette.water}); stroke: var(--map-water-edge, ${palette.waterEdge}); stroke-width: 1.2; }
 .journey-label { font-family: Helvetica, Arial, sans-serif; font-weight: 700; }
 .journey-card-title { font-family: Helvetica, Arial, sans-serif; font-weight: 700; }
+.journey-card-dates { font-family: Helvetica, Arial, sans-serif; }
 .journey-metric-label { font-family: Helvetica, Arial, sans-serif; letter-spacing: 0.08em; }
 .journey-metric-value { font-family: Helvetica, Arial, sans-serif; font-weight: 700; }
 </style>
@@ -138,7 +164,7 @@ export function renderJourney(doc: MapDocument, geography: Geography, theme: The
 <defs>
 <clipPath id="journey-map-clip"><circle cx="${layout.mapCx}" cy="${layout.mapCy}" r="${layout.mapR}" /></clipPath>
 </defs>
-<circle cx="${layout.mapCx}" cy="${layout.mapCy}" r="${layout.mapR}" fill="${paint("--map-land", palette.land)}" />
+<circle class="journey-map-disk" cx="${layout.mapCx}" cy="${layout.mapCy}" r="${layout.mapR}" fill="${paint("--map-land", palette.land)}" />
 <g clip-path="url(#journey-map-clip)">
 ${land}${shoreLand}${park}
 ${contours}
@@ -147,8 +173,8 @@ ${route}
 ${marks}
 </g>
 <circle cx="${layout.mapCx}" cy="${layout.mapCy}" r="${layout.mapR}" fill="none" stroke="${paint("--map-muted", palette.muted)}" stroke-width="1" />
-${locator}
 ${card}
+${locator}
 </svg>
 `;
 }
@@ -157,13 +183,13 @@ export function journeyLayout(doc: MapDocument): JourneyLayout | null {
   const locations = doc.locations.filter(usable);
   if (locations.length === 0) return null;
   const width = 1080;
-  const height = 1320;
   const mapCx = 500;
-  const mapCy = 448;
-  const mapR = 418;
-  const pad = 108;
+  const mapCy = MARGIN + MAP_R;
+  const mapR = MAP_R;
+  const pad = 118;
   const projection = geoMercator();
-  const centerLng = locations.reduce((sum, location) => sum + location.lng, 0) / locations.length;
+  const fit = fitCoordinates(doc, locations);
+  const centerLng = fit.reduce((sum, point) => sum + point[0], 0) / fit.length;
   projection.rotate([-centerLng, 0]);
   projection.fitExtent(
     [
@@ -172,10 +198,31 @@ export function journeyLayout(doc: MapDocument): JourneyLayout | null {
     ],
     {
       type: "MultiPoint",
-      coordinates: locations.map((location) => [location.lng, location.lat]),
+      coordinates: fit,
     },
   );
-  return { width, height, projection, mapCx, mapCy, mapR };
+  const card = cardSize(doc);
+  const locatorR = LOCATOR_R;
+  const locatorCx = width - MARGIN - locatorR;
+  const cardY = mapCy + mapR - 56;
+  const locatorCy = cardY - locatorR - 18;
+  const height = cardY + card.height + MARGIN;
+  return {
+    width,
+    height,
+    projection,
+    mapCx,
+    mapCy,
+    mapR,
+    locatorCx,
+    locatorCy,
+    locatorR,
+    cardX: MARGIN,
+    cardY,
+    cardW: width - MARGIN * 2,
+    cardH: card.height,
+    margin: MARGIN,
+  };
 }
 
 export function journeyProject(
@@ -224,6 +271,27 @@ export function journeyVisibleBounds(
   }
   if (!(east > west) || !(north > south)) return null;
   return [west, south, east, north];
+}
+
+function fitCoordinates(doc: MapDocument, locations: Location[]): Array<[number, number]> {
+  if (doc.extent) {
+    const [west, south, east, north] = doc.extent;
+    return [
+      [west, south],
+      [west, north],
+      [east, south],
+      [east, north],
+    ];
+  }
+  return locations.map((location) => [location.lng, location.lat]);
+}
+
+function cardSize(doc: MapDocument): { height: number } {
+  const dates = dateMetric(doc);
+  const metrics = rowMetrics(doc);
+  const header = dates ? 78 : 64;
+  const metricBlock = metrics.length > 0 ? 58 : 0;
+  return { height: CARD_PAD + header + metricBlock + CARD_PAD };
 }
 
 function routeMarkup(
@@ -277,9 +345,30 @@ function projectLine(points: Array<[number, number]>, layout: JourneyLayout): Ar
 }
 
 function smoothLine(points: Array<[number, number]>): string {
-  const smoothed = chaikin(points, 2);
-  const simplified = simplifyLine(smoothed, 1.2);
-  return simplified.map((point, index) => `${index === 0 ? "M" : "L"}${round(point[0])} ${round(point[1])}`).join("");
+  const simplified = simplifyLine(points, 3.6);
+  const smoothed = chaikin(simplified, 3);
+  return curvePath(smoothed);
+}
+
+function curvePath(points: Array<[number, number]>): string {
+  if (points.length === 0) return "";
+  if (points.length === 1) return `M${round(points[0][0])} ${round(points[0][1])}`;
+  if (points.length === 2) {
+    return `M${round(points[0][0])} ${round(points[0][1])} L${round(points[1][0])} ${round(points[1][1])}`;
+  }
+  let d = `M${round(points[0][0])} ${round(points[0][1])}`;
+  for (let i = 0; i < points.length - 1; i++) {
+    const p0 = points[i === 0 ? 0 : i - 1];
+    const p1 = points[i];
+    const p2 = points[i + 1];
+    const p3 = points[i + 2] ?? p2;
+    const c1x = p1[0] + (p2[0] - p0[0]) / 6;
+    const c1y = p1[1] + (p2[1] - p0[1]) / 6;
+    const c2x = p2[0] - (p3[0] - p1[0]) / 6;
+    const c2y = p2[1] - (p3[1] - p1[1]) / 6;
+    d += ` C${round(c1x)} ${round(c1y)} ${round(c2x)} ${round(c2y)} ${round(p2[0])} ${round(p2[1])}`;
+  }
+  return d;
 }
 
 function chaikin(points: Array<[number, number]>, rounds: number): Array<[number, number]> {
@@ -376,26 +465,94 @@ function legDash(leg: string): string {
   }
 }
 
-function stopMarkup(location: Location, number: number, layout: JourneyLayout, palette: Palette): string {
+function placeMarks(
+  stops: Location[],
+  landmarks: Location[],
+  layout: JourneyLayout,
+): Map<string, ReturnType<typeof placeLabel>> {
+  const placed = new Map<string, ReturnType<typeof placeLabel>>();
+  const boxes: LabelBox[] = [];
+  const dots = [...stops, ...landmarks]
+    .map((location) => {
+      const point = finitePoint(layout.projection([location.lng, location.lat]));
+      return point ? { id: location.id, x: point[0], y: point[1], r: location.role === "landmark" ? 8 : 16 } : null;
+    })
+    .filter((dot): dot is { id: string; x: number; y: number; r: number } => Boolean(dot));
+
+  for (const location of [...stops, ...landmarks]) {
+    const point = finitePoint(layout.projection([location.lng, location.lat]));
+    if (!point) continue;
+    const gap = location.role === "landmark" ? 20 : 26;
+    const fontSize = location.role === "landmark" ? 22 : 28;
+    const label = chooseLabel(location, point[0], point[1], gap, fontSize, layout, boxes, dots);
+    placed.set(location.id, label);
+    boxes.push(labelBox(location.name, label, fontSize));
+  }
+  return placed;
+}
+
+function chooseLabel(
+  location: Location,
+  x: number,
+  y: number,
+  gap: number,
+  fontSize: number,
+  layout: JourneyLayout,
+  boxes: LabelBox[],
+  dots: Array<{ id: string; x: number; y: number; r: number }>,
+): ReturnType<typeof placeLabel> {
+  const sides: LabelAnchor[] = [location.labelAnchor, "e", "w", "n", "s"];
+  const seen = new Set<LabelAnchor>();
+  let fallback = placeLabel(location, x, y, gap, location.labelAnchor);
+  for (const side of sides) {
+    if (seen.has(side)) continue;
+    seen.add(side);
+    const candidate = placeLabel(location, x, y, gap, side);
+    const box = labelBox(location.name, candidate, fontSize);
+    if (!labelInsideCircle(box, layout)) continue;
+    if (boxes.some((other) => boxesOverlap(box, other))) continue;
+    if (dots.some((dot) => dot.id !== location.id && boxHitsCircle(box, dot.x, dot.y, dot.r + 4))) continue;
+    return candidate;
+  }
+  return fallback;
+}
+
+function stopMarkup(
+  location: Location,
+  number: number | null,
+  layout: JourneyLayout,
+  palette: Palette,
+  placed: Map<string, ReturnType<typeof placeLabel>>,
+): string {
   const point = finitePoint(layout.projection([location.lng, location.lat]));
   if (!point) return "";
   const [x, y] = point;
-  const label = placeLabel(location, x, y, 28);
+  const label = placed.get(location.id) ?? placeLabel(location, x, y, 26, location.labelAnchor);
+  const radius = number === null ? 11 : 18;
+  const mark =
+    number === null
+      ? `<circle cx="${round(x)}" cy="${round(y)}" r="${radius}" fill="${paint("--map-ink", palette.ink)}" stroke="${paint("--map-ground", palette.ring)}" stroke-width="4" />`
+      : `<circle cx="${round(x)}" cy="${round(y)}" r="${radius}" fill="${paint("--map-ink", palette.ink)}" stroke="${paint("--map-ground", palette.ring)}" stroke-width="5" />
+<text x="${round(x)}" y="${round(y + 1)}" text-anchor="middle" dominant-baseline="middle" font-family="Helvetica, Arial, sans-serif" font-size="18" font-weight="700" fill="${paint("--map-ground", palette.ring)}">${number}</text>`;
   return `<g class="journey-stop" data-location-id="${escapeXml(location.id)}">
-<circle cx="${round(x)}" cy="${round(y)}" r="18" fill="${paint("--map-ink", palette.ink)}" stroke="${paint("--map-ground", palette.ring)}" stroke-width="5" />
-<text x="${round(x)}" y="${round(y + 1)}" text-anchor="middle" dominant-baseline="middle" font-family="Helvetica, Arial, sans-serif" font-size="18" font-weight="700" fill="${paint("--map-ground", palette.ring)}">${number}</text>
-<text class="journey-label" x="${round(label.x)}" y="${round(label.y)}" text-anchor="${label.anchor}" dominant-baseline="${label.baseline}" font-size="32" fill="${paint("--map-ink", palette.ink)}" stroke="${paint("--map-land", palette.land)}" stroke-width="6" paint-order="stroke fill">${escapeXml(location.name)}</text>
+${mark}
+<text class="journey-label" x="${round(label.x)}" y="${round(label.y)}" text-anchor="${label.anchor}" dominant-baseline="${label.baseline}" font-size="${number === null ? 26 : 28}" fill="${paint("--map-ink", palette.ink)}" stroke="${paint("--map-land", palette.land)}" stroke-width="6" paint-order="stroke fill">${escapeXml(location.name)}</text>
 </g>`;
 }
 
-function landmarkMarkup(location: Location, layout: JourneyLayout, palette: Palette): string {
+function landmarkMarkup(
+  location: Location,
+  layout: JourneyLayout,
+  palette: Palette,
+  placed: Map<string, ReturnType<typeof placeLabel>>,
+): string {
   const point = finitePoint(layout.projection([location.lng, location.lat]));
   if (!point) return "";
   const [x, y] = point;
-  const label = placeLabel(location, x, y, 22);
+  const label = placed.get(location.id) ?? placeLabel(location, x, y, 20, location.labelAnchor);
   return `<g class="journey-landmark" data-location-id="${escapeXml(location.id)}">
 <circle cx="${round(x)}" cy="${round(y)}" r="8" fill="none" stroke="${paint("--map-ink", palette.ink)}" stroke-width="3.5" />
-<text class="journey-label" x="${round(label.x)}" y="${round(label.y)}" text-anchor="${label.anchor}" dominant-baseline="${label.baseline}" font-size="24" fill="${paint("--map-ink", palette.ink)}" stroke="${paint("--map-land", palette.land)}" stroke-width="5" paint-order="stroke fill">${escapeXml(location.name)}</text>
+<text class="journey-label" x="${round(label.x)}" y="${round(label.y)}" text-anchor="${label.anchor}" dominant-baseline="${label.baseline}" font-size="22" fill="${paint("--map-ink", palette.ink)}" stroke="${paint("--map-land", palette.land)}" stroke-width="5" paint-order="stroke fill">${escapeXml(location.name)}</text>
 </g>`;
 }
 
@@ -404,10 +561,11 @@ function placeLabel(
   x: number,
   y: number,
   gap: number,
+  anchorSide: LabelAnchor,
 ): { x: number; y: number; anchor: "start" | "middle" | "end"; baseline: "middle" | "auto" | "hanging" } {
   const nudgeX = location.nudge?.x ?? 0;
   const nudgeY = location.nudge?.y ?? 0;
-  switch (location.labelAnchor) {
+  switch (anchorSide) {
     case "e":
       return { x: x + gap + nudgeX, y: y + nudgeY, anchor: "start", baseline: "middle" };
     case "w":
@@ -417,10 +575,53 @@ function placeLabel(
     case "s":
       return { x: x + nudgeX, y: y + gap + nudgeY, anchor: middleAnchor(), baseline: "hanging" };
     default: {
-      const unknown: never = location.labelAnchor;
+      const unknown: never = anchorSide;
       throw new Error(`Unknown label side: ${String(unknown)}`);
     }
   }
+}
+
+function labelBox(
+  name: string,
+  label: ReturnType<typeof placeLabel>,
+  fontSize: number,
+): LabelBox {
+  const width = Math.max(fontSize, name.length * fontSize * 0.58);
+  const height = fontSize * 1.15;
+  let x = label.x;
+  if (label.anchor === "end") x -= width;
+  if (label.anchor === "middle") x -= width / 2;
+  let y = label.y - height / 2;
+  if (label.baseline === "auto") y = label.y - height;
+  if (label.baseline === "hanging") y = label.y;
+  return { name, x, y, width, height };
+}
+
+function labelInsideCircle(box: LabelBox, layout: JourneyLayout): boolean {
+  const corners: Array<[number, number]> = [
+    [box.x, box.y],
+    [box.x + box.width, box.y],
+    [box.x, box.y + box.height],
+    [box.x + box.width, box.y + box.height],
+  ];
+  const limit = (layout.mapR - 10) * (layout.mapR - 10);
+  return corners.every(([x, y]) => {
+    const dx = x - layout.mapCx;
+    const dy = y - layout.mapCy;
+    return dx * dx + dy * dy <= limit;
+  });
+}
+
+function boxesOverlap(a: LabelBox, b: LabelBox): boolean {
+  return a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y;
+}
+
+function boxHitsCircle(box: LabelBox, cx: number, cy: number, r: number): boolean {
+  const nearestX = Math.max(box.x, Math.min(cx, box.x + box.width));
+  const nearestY = Math.max(box.y, Math.min(cy, box.y + box.height));
+  const dx = cx - nearestX;
+  const dy = cy - nearestY;
+  return dx * dx + dy * dy < r * r;
 }
 
 function middleAnchor(): "middle" {
@@ -431,19 +632,20 @@ function locatorMarkup(
   doc: MapDocument,
   geography: Geography,
   palette: Palette,
+  layout: JourneyLayout,
 ): string {
   const locator = geography.locator;
   if (!locator) return "";
-  const cx = 868;
-  const cy = 742;
-  const radius = 148;
+  const cx = layout.locatorCx;
+  const cy = layout.locatorCy;
+  const radius = layout.locatorR;
   const projection = geoMercator();
   projection.rotate([98, 0]);
   const focusName = doc.locatorRegion?.trim() || "Wyoming";
   projection.fitExtent(
     [
-      [cx - radius + 22, cy - radius + 28],
-      [cx + radius - 22, cy + radius - 22],
+      [cx - radius + 18, cy - radius + 22],
+      [cx + radius - 18, cy + radius - 18],
     ],
     {
       type: "MultiPoint",
@@ -486,7 +688,7 @@ function locatorMarkup(
     pin && Number.isFinite(pin[0]) && Number.isFinite(pin[1])
       ? `<circle cx="${round(pin[0])}" cy="${round(pin[1])}" r="6.5" fill="${paint("--map-ink", palette.ink)}" stroke="${paint("--map-ground", palette.ground)}" stroke-width="2.5" />`
       : "";
-  return `<g class="journey-locator">
+  return `<g class="journey-locator" data-cx="${cx}" data-cy="${cy}" data-r="${radius}">
 <circle cx="${cx}" cy="${cy}" r="${radius}" fill="${paint("--map-ground", palette.ground)}" stroke="${paint("--map-muted", palette.muted)}" stroke-width="1" />
 <clipPath id="journey-locator-clip"><circle cx="${cx}" cy="${cy}" r="${radius - 4}" /></clipPath>
 <g clip-path="url(#journey-locator-clip)">
@@ -496,34 +698,54 @@ ${pinMarkup}
 </g>`;
 }
 
-function cardMarkup(doc: MapDocument, palette: Palette): string {
-  const x = 56;
-  const y = 792;
-  const width = 968;
-  const height = 300;
-  const badge = badgeMarkup(doc.badge ?? "", x + 36, y + 32, 92, palette);
-  const titleX = badge ? x + 152 : x + 44;
-  const metrics = doc.metrics.slice(0, 6);
-  const columns = 3;
-  const gridX = x + 44;
-  const gridW = width - 88;
-  const colW = gridW / columns;
-  const metricMarkup = metrics
-    .map((metric, index) => {
-      const col = index % columns;
-      const row = Math.floor(index / columns);
-      const mx = gridX + col * colW;
-      const my = y + 176 + row * 78;
-      return `<text class="journey-metric-value" x="${mx}" y="${my}" font-size="28" fill="${palette.cardInk}">${escapeXml(metric.value)}</text>
-<text class="journey-metric-label" x="${mx}" y="${my + 26}" font-size="16" fill="${palette.cardMuted}">${escapeXml(metric.label.toUpperCase())}</text>`;
-    })
-    .join("");
+function cardMarkup(doc: MapDocument, palette: Palette, layout: JourneyLayout): string {
+  const x = layout.cardX;
+  const y = layout.cardY;
+  const width = layout.cardW;
+  const height = layout.cardH;
+  const badge = badgeMarkup(doc.badge ?? "", x + CARD_PAD, y + CARD_PAD, 72, palette);
+  const titleX = badge ? x + CARD_PAD + 88 : x + CARD_PAD;
+  const dates = dateMetric(doc);
+  const metrics = rowMetrics(doc);
+  const titleY = y + CARD_PAD + 32;
+  const datesY = titleY + 28;
+  const metricY = y + height - CARD_PAD - 22;
+  const metricMarkup =
+    metrics.length === 0
+      ? ""
+      : metrics
+          .map((metric, index) => {
+            const mx = x + CARD_PAD + (index * (width - CARD_PAD * 2)) / metrics.length;
+            return `<text class="journey-metric-value" x="${mx}" y="${metricY}" font-size="26" fill="${palette.cardInk}">${escapeXml(metric.value)}</text>
+<text class="journey-metric-label" x="${mx}" y="${metricY + 22}" font-size="14" fill="${palette.cardMuted}">${escapeXml(metric.label.toUpperCase())}</text>`;
+          })
+          .join("");
+  const datesMarkup = dates
+    ? `<text class="journey-card-dates" x="${titleX}" y="${datesY}" font-size="20" fill="${palette.cardMuted}">${escapeXml(dates.value)}</text>`
+    : "";
   return `<g class="journey-card">
-<rect x="${x}" y="${y}" width="${width}" height="${height}" rx="28" fill="${paint("--map-card", palette.card)}" />
+<rect class="journey-card-surface" x="${x}" y="${y}" width="${width}" height="${height}" rx="28" fill="${paint("--map-card", palette.card)}" />
 ${badge}
-<text class="journey-card-title" x="${titleX}" y="${y + 88}" font-size="32" fill="${palette.cardInk}">${escapeXml(doc.title)}</text>
+<text class="journey-card-title" x="${titleX}" y="${titleY}" font-size="30" fill="${palette.cardInk}">${escapeXml(doc.title)}</text>
+${datesMarkup}
 ${metricMarkup}
 </g>`;
+}
+
+function dateMetric(doc: MapDocument): Metric | null {
+  return doc.metrics.find((metric) => metric.label.trim().toLowerCase() === "dates" && usableMetric(metric)) ?? null;
+}
+
+function rowMetrics(doc: MapDocument): Metric[] {
+  return doc.metrics.filter((metric) => metric.label.trim().toLowerCase() !== "dates" && usableMetric(metric)).slice(0, 4);
+}
+
+function usableMetric(metric: Metric): boolean {
+  const value = metric.value.trim();
+  if (!value) return false;
+  if (/^\?+$/.test(value)) return false;
+  if (value.toLowerCase() === "n/a" || value.toLowerCase() === "tbd") return false;
+  return true;
 }
 
 function badgeMarkup(id: string, x: number, y: number, size: number, palette: Palette): string {
@@ -532,6 +754,10 @@ function badgeMarkup(id: string, x: number, y: number, size: number, palette: Pa
       return "";
     case "teton-skyline":
       return tetonSkyline(x, y, size, palette.cardInk);
+    case "sedona-rocks":
+      return sedonaRocks(x, y, size, palette.cardInk);
+    case "catalina-island":
+      return catalinaIsland(x, y, size, palette.cardInk);
     default:
       return "";
   }
@@ -541,8 +767,26 @@ function tetonSkyline(x: number, y: number, size: number, ink: string): string {
   const s = size / 96;
   return `<g class="journey-badge" data-badge="teton-skyline" transform="translate(${x} ${y}) scale(${s})">
 <rect x="1.5" y="1.5" width="93" height="93" rx="18" fill="none" stroke="${ink}" stroke-width="1.6" />
-<path d="M12 76 L17 71 L22 58 L26 66 L31 61 L36 52 L42 46 L48 12 L52 34 L55 40 L59 36 L64 22 L69 38 L74 50 L80 62 L85 76 Z" fill="${ink}" />
+<path d="M12 76 L20 68 L26 58 L32 66 L38 60 L44 52 L50 10 L56 40 L62 48 L68 36 L74 50 L80 62 L86 76 Z" fill="${ink}" />
 <path d="M14 80 H82" stroke="${ink}" stroke-width="1.6" stroke-linecap="round" />
+</g>`;
+}
+
+function sedonaRocks(x: number, y: number, size: number, ink: string): string {
+  const s = size / 96;
+  return `<g class="journey-badge" data-badge="sedona-rocks" transform="translate(${x} ${y}) scale(${s})">
+<rect x="1.5" y="1.5" width="93" height="93" rx="18" fill="none" stroke="${ink}" stroke-width="1.6" />
+<path d="M14 74 L22 74 L26 52 L34 46 L40 58 L48 34 L58 34 L64 50 L72 42 L80 58 L84 74 Z" fill="${ink}" />
+<path d="M16 80 H82" stroke="${ink}" stroke-width="1.6" stroke-linecap="round" />
+</g>`;
+}
+
+function catalinaIsland(x: number, y: number, size: number, ink: string): string {
+  const s = size / 96;
+  return `<g class="journey-badge" data-badge="catalina-island" transform="translate(${x} ${y}) scale(${s})">
+<rect x="1.5" y="1.5" width="93" height="93" rx="18" fill="none" stroke="${ink}" stroke-width="1.6" />
+<path d="M18 62 C28 48 40 44 52 50 C64 56 74 50 82 58 C74 70 58 74 44 70 C32 67 22 68 18 62 Z" fill="${ink}" />
+<path d="M22 78 H76" stroke="${ink}" stroke-width="1.6" stroke-linecap="round" />
 </g>`;
 }
 

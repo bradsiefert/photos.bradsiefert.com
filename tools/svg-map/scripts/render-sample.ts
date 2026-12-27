@@ -8,6 +8,7 @@ import {
   projectMapPoint,
   renderMap,
 } from "../src/render.ts";
+import { journeyLayoutIssues } from "../src/journey-layout.ts";
 import { elevationGridFromTiff, gridCoordinate, sampleGridElevation } from "../src/terrain.ts";
 import type { FeatureCollection, Geography, MapDocument } from "../src/types.ts";
 
@@ -124,8 +125,19 @@ check("journey numbers the first stop", tetonSvg.includes(">1</text>"));
 check("journey keeps the summit as a landmark", tetonSvg.includes('class="journey-landmark"'));
 check("journey draws the skyline badge", tetonSvg.includes('data-badge="teton-skyline"'));
 check("journey card shows the journal dates", tetonSvg.includes("May 18-21 2025"));
+check("journey card keeps dates as a subtitle", tetonSvg.includes('class="journey-card-dates"'));
+for (const issue of journeyLayoutIssues(tetonSvg)) check(`grand teton layout: ${issue}`, false);
 const tetonDark = renderMap({ ...teton, theme: "dark" }, tetonGeography);
 check("dark journey uses the dark ground", tetonDark.includes("#161616"));
+
+for (const name of ["sedona-journey.json", "catalina-island-journey.json"]) {
+  const journey = normalizeDocument(JSON.parse(readFileSync(resolve(root, "maps", name), "utf8")));
+  const journeySvg = renderMap(journey, tetonGeography);
+  check(`${name} omits a route`, !journeySvg.includes('class="journey-route"'));
+  check(`${name} uses unnumbered dots`, !journeySvg.includes(">1</text>"));
+  check(`${name} omits placeholder counts`, !journeySvg.includes("???"));
+  for (const issue of journeyLayoutIssues(journeySvg)) check(`${name} layout: ${issue}`, false);
+}
 
 const lakesDoc: MapDocument = {
   id: "lake-michigan",

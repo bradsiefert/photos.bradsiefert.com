@@ -78,6 +78,7 @@ export function serializeDocument(doc: MapDocument): string {
       ...(doc.badge ? { badge: doc.badge } : {}),
       ...(doc.boundary ? { boundary: doc.boundary } : {}),
       ...(doc.locatorRegion ? { locatorRegion: doc.locatorRegion } : {}),
+      ...(doc.extent ? { extent: doc.extent } : {}),
       metrics: doc.metrics,
       ...(regionName ? { regionName } : {}),
       ...(regionPlaced ? { regionLat: doc.regionLat, regionLng: doc.regionLng } : {}),
@@ -143,6 +144,7 @@ export function normalizeDocument(value: unknown): MapDocument {
     ...(stringOr(record.locatorRegion, "").trim()
       ? { locatorRegion: stringOr(record.locatorRegion, "").trim() }
       : {}),
+    ...(extentOf(record.extent) ? { extent: extentOf(record.extent) } : {}),
     metrics: metricsOf(record.metrics),
     ...(regionName ? { regionName } : {}),
     ...(regionName && Number.isFinite(regionLat) && Number.isFinite(regionLng)
@@ -206,6 +208,18 @@ function themeOr(value: unknown): ThemeKind {
 
 function roleOr(value: unknown): PlaceRole {
   return value === "landmark" ? "landmark" : "stop";
+}
+
+function extentOf(value: unknown): [number, number, number, number] | undefined {
+  if (!Array.isArray(value) || value.length !== 4) return undefined;
+  const west = numberOr(value[0], Number.NaN);
+  const south = numberOr(value[1], Number.NaN);
+  const east = numberOr(value[2], Number.NaN);
+  const north = numberOr(value[3], Number.NaN);
+  if (![west, south, east, north].every(Number.isFinite) || !(east > west) || !(north > south)) {
+    return undefined;
+  }
+  return [west, south, east, north];
 }
 
 function metricsOf(value: unknown): Metric[] {

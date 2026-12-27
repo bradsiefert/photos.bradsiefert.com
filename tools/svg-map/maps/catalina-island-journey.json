@@ -1,0 +1,63 @@
+{
+  "id": "catalina-island-journey",
+  "title": "Catalina Island",
+  "journalSlug": "2016/catalina-island",
+  "width": 1080,
+  "height": 1040,
+  "projection": "mercator",
+  "padding": 0.16,
+  "minSpan": 0.12,
+  "crop": 0,
+  "frame": "places",
+  "composition": "journey",
+  "theme": "light",
+  "showRoute": false,
+  "badge": "catalina-island",
+  "locatorRegion": "California",
+  "extent": [-118.62, 33.28, -118.30, 33.49],
+  "showLand": true,
+  "showLakes": true,
+  "showTerrain": true,
+  "metrics": [
+    { "label": "Dates", "value": "May 29 2016" },
+    { "label": "Edited", "value": "88" }
+  ],
+  "locations": [
+    {
+      "id": "two-harbors",
+      "name": "Two Harbors",
+      "lat": 33.4419,
+      "lng": -118.497,
+      "mark": "dot",
+      "labelAnchor": "w",
+      "role": "stop"
+    },
+    {
+      "id": "airport",
+      "name": "Airport in the Sky",
+      "lat": 33.4048,
+      "lng": -118.4158,
+      "mark": "dot",
+      "labelAnchor": "n",
+      "role": "stop"
+    },
+    {
+      "id": "orizaba",
+      "name": "Mount Orizaba",
+      "lat": 33.3764,
+      "lng": -118.4197,
+      "mark": "dot",
+      "labelAnchor": "w",
+      "role": "landmark"
+    },
+    {
+      "id": "avalon",
+      "name": "Avalon",
+      "lat": 33.3428,
+      "lng": -118.325,
+      "mark": "dot",
+      "labelAnchor": "w",
+      "role": "stop"
+    }
+  ]
+}

@@ -1,5 +1,7 @@
 import sampleDocument from "../maps/grand-cayman.json";
 import tetonDocument from "../maps/grand-teton-journey.json";
+import sedonaDocument from "../maps/sedona-journey.json";
+import catalinaDocument from "../maps/catalina-island-journey.json";
 import locatorRaw from "../data/us-locator.geojson?raw";
 import parkRaw from "../data/grand-teton-boundary.geojson?raw";
 import landRaw from "../data/land.geojson?raw";
@@ -110,6 +112,14 @@ requiredElement("load-sample").addEventListener("click", () => {
 
 requiredElement("load-teton").addEventListener("click", () => {
   loadDocument(tetonDocument, "Loaded the Grand Teton journey sample. The route order is a sample.");
+});
+
+requiredElement("load-sedona").addEventListener("click", () => {
+  loadDocument(sedonaDocument, "Loaded the Sedona journey sample. Stop order is not numbered.");
+});
+
+requiredElement("load-catalina").addEventListener("click", () => {
+  loadDocument(catalinaDocument, "Loaded the Catalina Island journey sample. Stop order is not numbered.");
 });
 
 requiredElement("use-equirectangular").addEventListener("click", () => {
