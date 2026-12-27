@@ -53,6 +53,8 @@ export type MapDocument = {
   boundary?: string;
   locatorRegion?: string;
   extent?: [west: number, south: number, east: number, north: number];
+  inset?: number;
+  terrainDetail?: "standard" | "fine";
   metrics: Metric[];
   regionName?: string;
   regionLat?: number;
@@ -94,6 +96,7 @@ export type TerrainLine = {
 export type TerrainContours = {
   interval: number;
   lines: TerrainLine[];
+  detail?: "standard" | "fine";
 };
 
 export type Geography = {

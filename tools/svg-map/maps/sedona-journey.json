@@ -15,12 +15,16 @@
   "badge": "sedona-rocks",
   "locatorRegion": "Arizona",
   "extent": [-111.82, 34.79, -111.73, 34.89],
+  "terrainDetail": "fine",
   "showLand": true,
   "showLakes": true,
   "showTerrain": true,
   "metrics": [
     { "label": "Dates", "value": "Jan 5-6 2018" },
-    { "label": "Edited", "value": "170" }
+    { "label": "Edited", "value": "170" },
+    { "label": "Camera", "value": "Sony A7RIII" },
+    { "label": "Lenses", "value": "24-70mm" },
+    { "label": "Sedona", "value": "4,336 ft" }
   ],
   "locations": [
     {

@@ -37,16 +37,18 @@ export async function loadTerrainContours(
   north: number,
   viewWidth: number,
   viewHeight: number,
+  detail: "standard" | "fine" = "standard",
 ): Promise<TerrainContours | null> {
   if (!(east > west) || !(north > south)) return null;
   if (!frameInUnitedStates(west, south, east, north)) return null;
 
-  const grid = await loadElevationGrid(west, south, east, north, viewWidth, viewHeight);
+  const grid = await loadElevationGrid(west, south, east, north, viewWidth, viewHeight, detail);
   if (!grid) return null;
-  const interval = chooseInterval(grid, viewWidth, viewHeight);
-  const lines = traceContours(grid, interval);
+  const interval = detail === "fine" ? 20 : chooseInterval(grid, viewWidth, viewHeight);
+  const traced = traceContours(grid, interval);
+  const lines = detail === "fine" ? thinSteepContours(traced, grid, interval, viewWidth, viewHeight) : traced;
   if (lines.length === 0) return null;
-  return { interval, lines };
+  return { interval, lines, detail };
 }
 
 export function contourPath(
@@ -150,6 +152,59 @@ function traceContours(grid: ElevationGrid, interval: number): TerrainLine[] {
     }
   }
   return lines;
+}
+
+function thinSteepContours(
+  lines: TerrainLine[],
+  grid: ElevationGrid,
+  interval: number,
+  viewWidth: number,
+  viewHeight: number,
+): TerrainLine[] {
+  const midLat = ((grid.south + grid.north) / 2) * (Math.PI / 180);
+  const metersX = ((grid.east - grid.west) * 111320 * Math.cos(midLat)) / Math.max(1, grid.width - 1);
+  const metersY = ((grid.north - grid.south) * 110540) / Math.max(1, grid.height - 1);
+  const pxPerMeter = Math.max(
+    viewWidth / Math.max(1, (grid.east - grid.west) * 111320 * Math.cos(midLat)),
+    viewHeight / Math.max(1, (grid.north - grid.south) * 110540),
+  );
+  return lines.filter((line) => {
+    if (line.index || line.points.length < 3) return true;
+    const closed =
+      Math.hypot(line.points[0][0] - line.points[line.points.length - 1][0], line.points[0][1] - line.points[line.points.length - 1][1]) <
+      0.0008;
+    if (closed) return true;
+    let tight = 0;
+    let samples = 0;
+    const step = Math.max(1, Math.floor(line.points.length / 24));
+    for (let i = 0; i < line.points.length; i += step) {
+      const [lng, lat] = line.points[i];
+      const slope = slopeAt(grid, lng, lat, metersX, metersY);
+      if (slope == null) continue;
+      samples += 1;
+      const spacingPx = (interval / Math.max(slope, 0.001)) * pxPerMeter;
+      if (spacingPx < 3.4) tight += 1;
+    }
+    return samples === 0 || tight / samples < 0.55;
+  });
+}
+
+function slopeAt(
+  grid: ElevationGrid,
+  lng: number,
+  lat: number,
+  metersX: number,
+  metersY: number,
+): number | null {
+  const gx = Math.round((lng - grid.originLng) / grid.scaleX - 0.5);
+  const gy = Math.round((grid.originLat - lat) / grid.scaleY - 0.5);
+  if (gx <= 0 || gy <= 0 || gx >= grid.width - 1 || gy >= grid.height - 1) return null;
+  const left = sample(grid, gx - 1, gy);
+  const right = sample(grid, gx + 1, gy);
+  const up = sample(grid, gx, gy - 1);
+  const down = sample(grid, gx, gy + 1);
+  if (left == null || right == null || up == null || down == null) return null;
+  return Math.hypot((right - left) / (2 * metersX), (down - up) / (2 * metersY));
 }
 
 function marchingSquares(grid: ElevationGrid, elevation: number): Segment[] {
@@ -492,6 +547,7 @@ export async function loadElevationGrid(
   north: number,
   viewWidth: number,
   viewHeight: number,
+  detail: "standard" | "fine" = "standard",
 ): Promise<ElevationGrid | null> {
   if (!(east > west) || !(north > south)) return null;
   if (!frameInUnitedStates(west, south, east, north)) return null;
@@ -504,9 +560,11 @@ export async function loadElevationGrid(
     north: north + padLat,
   };
   // Multiples of the 128px tile size. Other sizes have come back with empty tiles.
-  const sampleSize = viewWidth >= 700 || viewHeight >= 700 ? 384 : 128;
+  const sampleSize = detail === "fine" ? 768 : viewWidth >= 700 || viewHeight >= 700 ? 384 : 128;
   return (
     (await fetchElevation(request, sampleSize, sampleSize)) ??
+    (sampleSize === 768 ? await fetchElevation(request, 512, 512) : null) ??
+    (sampleSize >= 384 ? await fetchElevation(request, 384, 384) : null) ??
     (sampleSize === 384 ? await fetchElevation(request, 256, 256) : null)
   );
 }

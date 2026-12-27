@@ -27,6 +27,22 @@ export function journeyLayoutIssues(svg: string): string[] {
   if (locator && (locator.cx - locator.r < 0 || locator.cy - locator.r < 0 || locator.cx + locator.r > width || locator.cy + locator.r > height)) {
     issues.push("locator is outside the canvas");
   }
+  const pin = svg.match(/<circle class="journey-locator-pin"[^>]* r="([^"]+)"/);
+  if (pin && Number(pin[1]) > 4) issues.push("locator dot is too large");
+  if (svg.includes('data-coast="ocean"')) {
+    const disk = svg.match(/<circle class="journey-map-disk"[^>]* fill="([^"]+)"/);
+    const fill = disk?.[1] ?? "";
+    if (!fill.includes("--map-water") && !fill.includes("#f7f8f8") && !fill.includes("#101010")) {
+      issues.push("coastal frame leaves non-land as land fill");
+    }
+    const oceanCss = svg.match(/\.journey-ocean \{([^}]*)\}/)?.[1] ?? "";
+    if (/<path class="journey-ocean"[^>]*\sstroke=/.test(svg) || (oceanCss.includes("stroke:") && !oceanCss.includes("stroke: none"))) {
+      issues.push("ocean outline follows a data-extent edge");
+    }
+    if (!svg.includes('class="journey-ocean"') && !svg.includes('class="journey-land"')) {
+      issues.push("coastal frame is missing ocean or land");
+    }
+  }
 
   const labels = labelBoxes(svg);
   const dots = markCircles(svg);

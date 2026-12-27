@@ -14,13 +14,17 @@
   "showRoute": false,
   "badge": "catalina-island",
   "locatorRegion": "California",
-  "extent": [-118.62, 33.28, -118.30, 33.49],
+  "extent": [-118.605, 33.318, -118.312, 33.478],
+  "inset": 58,
   "showLand": true,
   "showLakes": true,
   "showTerrain": true,
   "metrics": [
     { "label": "Dates", "value": "May 29 2016" },
-    { "label": "Edited", "value": "88" }
+    { "label": "Edited", "value": "88" },
+    { "label": "Camera", "value": "Sony A7RII" },
+    { "label": "Lenses", "value": "16-35mm, 70-200mm" },
+    { "label": "Mount Orizaba", "value": "2,084 ft" }
   ],
   "locations": [
     {

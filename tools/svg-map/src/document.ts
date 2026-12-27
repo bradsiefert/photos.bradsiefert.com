@@ -79,6 +79,8 @@ export function serializeDocument(doc: MapDocument): string {
       ...(doc.boundary ? { boundary: doc.boundary } : {}),
       ...(doc.locatorRegion ? { locatorRegion: doc.locatorRegion } : {}),
       ...(doc.extent ? { extent: doc.extent } : {}),
+      ...(doc.inset != null ? { inset: doc.inset } : {}),
+      ...(doc.terrainDetail === "fine" ? { terrainDetail: "fine" } : {}),
       metrics: doc.metrics,
       ...(regionName ? { regionName } : {}),
       ...(regionPlaced ? { regionLat: doc.regionLat, regionLng: doc.regionLng } : {}),
@@ -145,6 +147,8 @@ export function normalizeDocument(value: unknown): MapDocument {
       ? { locatorRegion: stringOr(record.locatorRegion, "").trim() }
       : {}),
     ...(extentOf(record.extent) ? { extent: extentOf(record.extent) } : {}),
+    ...(insetOf(record.inset) != null ? { inset: insetOf(record.inset) } : {}),
+    ...(record.terrainDetail === "fine" ? { terrainDetail: "fine" as const } : {}),
     metrics: metricsOf(record.metrics),
     ...(regionName ? { regionName } : {}),
     ...(regionName && Number.isFinite(regionLat) && Number.isFinite(regionLng)
@@ -220,6 +224,12 @@ function extentOf(value: unknown): [number, number, number, number] | undefined 
     return undefined;
   }
   return [west, south, east, north];
+}
+
+function insetOf(value: unknown): number | undefined {
+  const inset = numberOr(value, Number.NaN);
+  if (!Number.isFinite(inset) || inset < 24 || inset > 180) return undefined;
+  return inset;
 }
 
 function metricsOf(value: unknown): Metric[] {

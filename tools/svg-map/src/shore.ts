@@ -28,7 +28,10 @@ export async function loadDetailedShore(
   );
   const ocean = await queryLayer(9, "FTYPE=445", west, south, east, north, offset);
   if (!lakes && !ocean) return null;
-  const waterFeatures = [...(lakes ?? []), ...(ocean ?? [])];
+  const waterFeatures = [
+    ...(lakes ?? []).map((feature) => withKind(feature, "lake")),
+    ...(ocean ?? []).map((feature) => withKind(feature, "ocean")),
+  ];
   const landFeatures: Feature[] = [];
   for (const feature of ocean ?? []) {
     for (const ring of holeRings(feature.geometry)) {
@@ -92,6 +95,13 @@ async function queryLayer(
     start += pageFeatures.length;
   }
   return features;
+}
+
+function withKind(feature: Feature, kind: "lake" | "ocean"): Feature {
+  return {
+    ...feature,
+    properties: { ...(feature.properties ?? {}), kind, FTYPE: kind === "ocean" ? 445 : feature.properties?.FTYPE },
+  };
 }
 
 function readFeatures(value: unknown): Feature[] {

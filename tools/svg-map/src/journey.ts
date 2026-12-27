@@ -117,6 +117,7 @@ export function renderJourney(doc: MapDocument, geography: Geography, theme: The
   const path = geoPath(layout.projection);
   path.digits(1);
 
+  const coastal = isCoastal(geography);
   const land = featureMarkup(geography.land, path, "journey-land");
   const shoreLand = geography.shoreLand ? featureMarkup(geography.shoreLand, path, "journey-land") : "";
   const park = geography.park ? featureMarkup(geography.park, path, "journey-park") : "";
@@ -131,29 +132,37 @@ export function renderJourney(doc: MapDocument, geography: Geography, theme: The
           .join("")
       : "";
   const lakes = doc.showLakes !== false ? featureMarkup(geography.lakes, path, "journey-water") : "";
-  const water = doc.showLakes !== false && geography.water ? featureMarkup(geography.water, path, "journey-water") : "";
+  const water =
+    doc.showLakes !== false && geography.water
+      ? coastal
+        ? oceanMarkup(geography.water, path)
+        : featureMarkup(geography.water, path, "journey-water")
+      : "";
 
   const stops = doc.locations.filter((location) => location.role !== "landmark" && usable(location));
   const landmarks = doc.locations.filter((location) => location.role === "landmark" && usable(location));
   const numbered = doc.showRoute;
   const route = doc.showRoute ? routeMarkup(stops, layout, palette, geography) : "";
-  const placed = placeMarks(stops, landmarks, layout);
+  const placed = placeMarks(stops, landmarks, layout, geography);
   const marks = [
-    ...stops.map((location, index) => stopMarkup(location, numbered ? index + 1 : null, layout, palette, placed)),
-    ...landmarks.map((location) => landmarkMarkup(location, layout, palette, placed)),
+    ...stops.map((location, index) =>
+      stopMarkup(location, numbered ? index + 1 : null, layout, palette, placed, geography),
+    ),
+    ...landmarks.map((location) => landmarkMarkup(location, layout, palette, placed, geography)),
   ].join("");
 
   const locator = locatorMarkup(doc, geography, palette, layout);
   const card = cardMarkup(doc, palette, layout);
 
   return `<?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" class="map-journey" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" role="img" overflow="hidden"${slugAttr}>
+<svg xmlns="http://www.w3.org/2000/svg" class="map-journey" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" role="img" overflow="hidden"${slugAttr}${coastal ? ' data-coast="ocean"' : ""}>
 <title>${title}</title>
 <style>
 .map-journey { --map-ground: ${palette.ground}; --map-land: ${palette.land}; --map-park: ${palette.park}; --map-water: ${palette.water}; --map-ink: ${palette.ink}; --map-route: ${palette.route}; --map-card: ${palette.card}; }
 .journey-land { fill: var(--map-land, ${palette.land}); }
 .journey-park { fill: var(--map-park, ${palette.park}); }
 .journey-water { fill: var(--map-water, ${palette.water}); stroke: var(--map-water-edge, ${palette.waterEdge}); stroke-width: 1.2; }
+.journey-ocean { fill: var(--map-water, ${palette.water}); stroke: none; }
 .journey-label { font-family: Helvetica, Arial, sans-serif; font-weight: 700; }
 .journey-card-title { font-family: Helvetica, Arial, sans-serif; font-weight: 700; }
 .journey-card-dates { font-family: Helvetica, Arial, sans-serif; }
@@ -164,7 +173,7 @@ export function renderJourney(doc: MapDocument, geography: Geography, theme: The
 <defs>
 <clipPath id="journey-map-clip"><circle cx="${layout.mapCx}" cy="${layout.mapCy}" r="${layout.mapR}" /></clipPath>
 </defs>
-<circle class="journey-map-disk" cx="${layout.mapCx}" cy="${layout.mapCy}" r="${layout.mapR}" fill="${paint("--map-land", palette.land)}" />
+<circle class="journey-map-disk" cx="${layout.mapCx}" cy="${layout.mapCy}" r="${layout.mapR}" fill="${coastal ? paint("--map-water", palette.water) : paint("--map-land", palette.land)}" />
 <g clip-path="url(#journey-map-clip)">
 ${land}${shoreLand}${park}
 ${contours}
@@ -186,7 +195,7 @@ export function journeyLayout(doc: MapDocument): JourneyLayout | null {
   const mapCx = 500;
   const mapCy = MARGIN + MAP_R;
   const mapR = MAP_R;
-  const pad = 118;
+  const pad = doc.inset ?? 118;
   const projection = geoMercator();
   const fit = fitCoordinates(doc, locations);
   const centerLng = fit.reduce((sum, point) => sum + point[0], 0) / fit.length;
@@ -469,6 +478,7 @@ function placeMarks(
   stops: Location[],
   landmarks: Location[],
   layout: JourneyLayout,
+  geography: Geography,
 ): Map<string, ReturnType<typeof placeLabel>> {
   const placed = new Map<string, ReturnType<typeof placeLabel>>();
   const boxes: LabelBox[] = [];
@@ -484,7 +494,7 @@ function placeMarks(
     if (!point) continue;
     const gap = location.role === "landmark" ? 20 : 26;
     const fontSize = location.role === "landmark" ? 22 : 28;
-    const label = chooseLabel(location, point[0], point[1], gap, fontSize, layout, boxes, dots);
+    const label = chooseLabel(location, point[0], point[1], gap, fontSize, layout, boxes, dots, geography);
     placed.set(location.id, label);
     boxes.push(labelBox(location.name, label, fontSize));
   }
@@ -500,10 +510,12 @@ function chooseLabel(
   layout: JourneyLayout,
   boxes: LabelBox[],
   dots: Array<{ id: string; x: number; y: number; r: number }>,
+  geography: Geography,
 ): ReturnType<typeof placeLabel> {
   const sides: LabelAnchor[] = [location.labelAnchor, "e", "w", "n", "s"];
   const seen = new Set<LabelAnchor>();
   let fallback = placeLabel(location, x, y, gap, location.labelAnchor);
+  let mixed: ReturnType<typeof placeLabel> | null = null;
   for (const side of sides) {
     if (seen.has(side)) continue;
     seen.add(side);
@@ -512,9 +524,14 @@ function chooseLabel(
     if (!labelInsideCircle(box, layout)) continue;
     if (boxes.some((other) => boxesOverlap(box, other))) continue;
     if (dots.some((dot) => dot.id !== location.id && boxHitsCircle(box, dot.x, dot.y, dot.r + 4))) continue;
+    const surface = labelSurface(box, layout, geography);
+    if (surface === "mixed") {
+      mixed ??= candidate;
+      continue;
+    }
     return candidate;
   }
-  return fallback;
+  return mixed ?? fallback;
 }
 
 function stopMarkup(
@@ -523,11 +540,14 @@ function stopMarkup(
   layout: JourneyLayout,
   palette: Palette,
   placed: Map<string, ReturnType<typeof placeLabel>>,
+  geography: Geography,
 ): string {
   const point = finitePoint(layout.projection([location.lng, location.lat]));
   if (!point) return "";
   const [x, y] = point;
   const label = placed.get(location.id) ?? placeLabel(location, x, y, 26, location.labelAnchor);
+  const fontSize = number === null ? 26 : 28;
+  const halo = labelHalo(labelBox(location.name, label, fontSize), layout, geography, palette);
   const radius = number === null ? 11 : 18;
   const mark =
     number === null
@@ -536,7 +556,7 @@ function stopMarkup(
 <text x="${round(x)}" y="${round(y + 1)}" text-anchor="middle" dominant-baseline="middle" font-family="Helvetica, Arial, sans-serif" font-size="18" font-weight="700" fill="${paint("--map-ground", palette.ring)}">${number}</text>`;
   return `<g class="journey-stop" data-location-id="${escapeXml(location.id)}">
 ${mark}
-<text class="journey-label" x="${round(label.x)}" y="${round(label.y)}" text-anchor="${label.anchor}" dominant-baseline="${label.baseline}" font-size="${number === null ? 26 : 28}" fill="${paint("--map-ink", palette.ink)}" stroke="${paint("--map-land", palette.land)}" stroke-width="6" paint-order="stroke fill">${escapeXml(location.name)}</text>
+<text class="journey-label" data-halo="${halo.kind}" x="${round(label.x)}" y="${round(label.y)}" text-anchor="${label.anchor}" dominant-baseline="${label.baseline}" font-size="${fontSize}" fill="${paint("--map-ink", palette.ink)}" stroke="${halo.stroke}" stroke-width="6" paint-order="stroke fill">${escapeXml(location.name)}</text>
 </g>`;
 }
 
@@ -545,14 +565,16 @@ function landmarkMarkup(
   layout: JourneyLayout,
   palette: Palette,
   placed: Map<string, ReturnType<typeof placeLabel>>,
+  geography: Geography,
 ): string {
   const point = finitePoint(layout.projection([location.lng, location.lat]));
   if (!point) return "";
   const [x, y] = point;
   const label = placed.get(location.id) ?? placeLabel(location, x, y, 20, location.labelAnchor);
+  const halo = labelHalo(labelBox(location.name, label, 22), layout, geography, palette);
   return `<g class="journey-landmark" data-location-id="${escapeXml(location.id)}">
 <circle cx="${round(x)}" cy="${round(y)}" r="8" fill="none" stroke="${paint("--map-ink", palette.ink)}" stroke-width="3.5" />
-<text class="journey-label" x="${round(label.x)}" y="${round(label.y)}" text-anchor="${label.anchor}" dominant-baseline="${label.baseline}" font-size="22" fill="${paint("--map-ink", palette.ink)}" stroke="${paint("--map-land", palette.land)}" stroke-width="5" paint-order="stroke fill">${escapeXml(location.name)}</text>
+<text class="journey-label" data-halo="${halo.kind}" x="${round(label.x)}" y="${round(label.y)}" text-anchor="${label.anchor}" dominant-baseline="${label.baseline}" font-size="22" fill="${paint("--map-ink", palette.ink)}" stroke="${halo.stroke}" stroke-width="5" paint-order="stroke fill">${escapeXml(location.name)}</text>
 </g>`;
 }
 
@@ -686,7 +708,7 @@ function locatorMarkup(
       : null;
   const pinMarkup =
     pin && Number.isFinite(pin[0]) && Number.isFinite(pin[1])
-      ? `<circle cx="${round(pin[0])}" cy="${round(pin[1])}" r="6.5" fill="${paint("--map-ink", palette.ink)}" stroke="${paint("--map-ground", palette.ground)}" stroke-width="2.5" />`
+      ? `<circle class="journey-locator-pin" cx="${round(pin[0])}" cy="${round(pin[1])}" r="3.4" fill="${paint("--map-ink", palette.ink)}" stroke="${paint("--map-ground", palette.ground)}" stroke-width="1.4" />`
       : "";
   return `<g class="journey-locator" data-cx="${cx}" data-cy="${cy}" data-r="${radius}">
 <circle cx="${cx}" cy="${cy}" r="${radius}" fill="${paint("--map-ground", palette.ground)}" stroke="${paint("--map-muted", palette.muted)}" stroke-width="1" />
@@ -710,13 +732,14 @@ function cardMarkup(doc: MapDocument, palette: Palette, layout: JourneyLayout): 
   const titleY = y + CARD_PAD + 32;
   const datesY = titleY + 28;
   const metricY = y + height - CARD_PAD - 22;
+  const metricSize = metrics.some((metric) => metric.value.length > 12) ? 20 : 26;
   const metricMarkup =
     metrics.length === 0
       ? ""
       : metrics
           .map((metric, index) => {
             const mx = x + CARD_PAD + (index * (width - CARD_PAD * 2)) / metrics.length;
-            return `<text class="journey-metric-value" x="${mx}" y="${metricY}" font-size="26" fill="${palette.cardInk}">${escapeXml(metric.value)}</text>
+            return `<text class="journey-metric-value" x="${mx}" y="${metricY}" font-size="${metricSize}" fill="${palette.cardInk}">${escapeXml(metric.value)}</text>
 <text class="journey-metric-label" x="${mx}" y="${metricY + 22}" font-size="14" fill="${palette.cardMuted}">${escapeXml(metric.label.toUpperCase())}</text>`;
           })
           .join("");
@@ -737,7 +760,7 @@ function dateMetric(doc: MapDocument): Metric | null {
 }
 
 function rowMetrics(doc: MapDocument): Metric[] {
-  return doc.metrics.filter((metric) => metric.label.trim().toLowerCase() !== "dates" && usableMetric(metric)).slice(0, 4);
+  return doc.metrics.filter((metric) => metric.label.trim().toLowerCase() !== "dates" && usableMetric(metric));
 }
 
 function usableMetric(metric: Metric): boolean {
@@ -788,6 +811,71 @@ function catalinaIsland(x: number, y: number, size: number, ink: string): string
 <path d="M18 62 C28 48 40 44 52 50 C64 56 74 50 82 58 C74 70 58 74 44 70 C32 67 22 68 18 62 Z" fill="${ink}" />
 <path d="M22 78 H76" stroke="${ink}" stroke-width="1.6" stroke-linecap="round" />
 </g>`;
+}
+
+function isCoastal(geography: Geography): boolean {
+  return Boolean(geography.shoreLand && geography.shoreLand.features.length > 0);
+}
+
+function oceanMarkup(collection: FeatureCollection, path: ReturnType<typeof geoPath>): string {
+  return collection.features
+    .map((feature) => {
+      const ocean =
+        feature.properties?.kind === "ocean" || feature.properties?.FTYPE === 445 || feature.properties?.ftype === 445;
+      const d = path(oriented(feature));
+      if (!d) return "";
+      return `<path class="${ocean ? "journey-ocean" : "journey-water"}" d="${d}" fill-rule="evenodd" />`;
+    })
+    .join("");
+}
+
+function labelHalo(
+  box: LabelBox,
+  layout: JourneyLayout,
+  geography: Geography,
+  palette: Palette,
+): { kind: "land" | "water"; stroke: string } {
+  const surface = labelSurface(box, layout, geography);
+  if (surface === "water") return { kind: "water", stroke: paint("--map-water", palette.water) };
+  return { kind: "land", stroke: paint("--map-land", palette.land) };
+}
+
+function labelSurface(
+  box: LabelBox,
+  layout: JourneyLayout,
+  geography: Geography,
+): "land" | "water" | "mixed" {
+  if (!isCoastal(geography) || typeof layout.projection.invert !== "function") return "land";
+  const samples: Array<[number, number]> = [
+    [box.x + box.width * 0.15, box.y + box.height * 0.5],
+    [box.x + box.width * 0.5, box.y + box.height * 0.5],
+    [box.x + box.width * 0.85, box.y + box.height * 0.5],
+    [box.x + box.width * 0.5, box.y + box.height * 0.2],
+    [box.x + box.width * 0.5, box.y + box.height * 0.8],
+  ];
+  let water = 0;
+  let land = 0;
+  for (const [x, y] of samples) {
+    const inverted = layout.projection.invert([x, y]);
+    if (!inverted || !Number.isFinite(inverted[0]) || !Number.isFinite(inverted[1])) continue;
+    if (pointOnLand(inverted, geography)) land += 1;
+    else water += 1;
+  }
+  if (water > 0 && land > 0) return "mixed";
+  if (water > 0) return "water";
+  return "land";
+}
+
+function pointOnLand(point: [number, number], geography: Geography): boolean {
+  const collections = [geography.shoreLand, geography.land].filter((collection): collection is FeatureCollection =>
+    Boolean(collection),
+  );
+  for (const collection of collections) {
+    for (const feature of collection.features) {
+      if (feature.geometry && geoContains(oriented(feature), point)) return true;
+    }
+  }
+  return false;
 }
 
 function featureMarkup(

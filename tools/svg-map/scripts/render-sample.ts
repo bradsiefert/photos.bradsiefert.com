@@ -136,8 +136,15 @@ for (const name of ["sedona-journey.json", "catalina-island-journey.json"]) {
   check(`${name} omits a route`, !journeySvg.includes('class="journey-route"'));
   check(`${name} uses unnumbered dots`, !journeySvg.includes(">1</text>"));
   check(`${name} omits placeholder counts`, !journeySvg.includes("???"));
+  check(`${name} locator pin stays small`, journeySvg.includes('class="journey-locator-pin"') && journeySvg.includes('r="3.4"'));
   for (const issue of journeyLayoutIssues(journeySvg)) check(`${name} layout: ${issue}`, false);
 }
+
+const coastalIssues = journeyLayoutIssues(
+  `<svg viewBox="0 0 1080 1024" data-coast="ocean"><circle class="journey-map-disk" cx="500" cy="440" r="392" fill="var(--map-land, #ddd9d2)" /><g class="journey-locator" data-cx="900" data-cy="700" data-r="126"></g><rect class="journey-card-surface" x="48" y="832" width="984" height="144" /><path class="journey-ocean" d="M0 0L10 0" stroke="#8d99a1" /></svg>`,
+);
+check("coastal check flags land fill on a water frame", coastalIssues.includes("coastal frame leaves non-land as land fill"));
+check("coastal check flags a stroked ocean edge", coastalIssues.includes("ocean outline follows a data-extent edge"));
 
 const lakesDoc: MapDocument = {
   id: "lake-michigan",

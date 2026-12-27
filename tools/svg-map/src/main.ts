@@ -431,7 +431,7 @@ async function refreshTerrain(): Promise<void> {
     }
     return;
   }
-  const key = `${bounds.map((value) => value.toFixed(4)).join(",")}|${doc.width}x${doc.height}|${doc.projection}|${doc.showTerrain ? "contours" : "shore"}`;
+  const key = `${bounds.map((value) => value.toFixed(4)).join(",")}|${doc.width}x${doc.height}|${doc.projection}|${doc.showTerrain ? "contours" : "shore"}|${doc.terrainDetail ?? "standard"}`;
   if (key === terrainKey && (geography.water || geography.terrain)) return;
   const shore = await loadDetailedShore(bounds[0], bounds[1], bounds[2], bounds[3]);
   const roads = doc.composition === "journey" ? await loadRoads(bounds[0], bounds[1], bounds[2], bounds[3]) : null;
@@ -443,6 +443,7 @@ async function refreshTerrain(): Promise<void> {
         bounds[3],
         Math.round(doc.width),
         Math.round(doc.height),
+        doc.terrainDetail === "fine" ? "fine" : "standard",
       )
     : null;
   if (token !== terrainToken) return;
