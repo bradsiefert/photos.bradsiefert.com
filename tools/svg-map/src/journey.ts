@@ -1,6 +1,7 @@
 import { geoArea, geoContains, geoMercator, geoPath } from "d3-geo";
 import { roadRoute } from "./roads";
 import type { GeoProjection } from "d3-geo";
+import { journeyFontFaces } from "./journey-font";
 import { contourPath } from "./terrain";
 import type {
   Feature,
@@ -27,6 +28,7 @@ type Palette = {
   card: string;
   cardInk: string;
   cardMuted: string;
+  cardBorder: string;
   ring: string;
   locatorLand: string;
   locatorFocus: string;
@@ -58,40 +60,46 @@ type LabelBox = {
 };
 
 const LIGHT: Palette = {
-  ground: "#f4f2ee",
-  land: "#ddd9d2",
-  park: "#c8c2b6",
-  water: "#f7f8f8",
-  waterEdge: "#8d99a1",
-  contour: "#9c968c",
-  ink: "#1b1b1b",
-  muted: "#8a847c",
-  route: "#1b1b1b",
-  card: "#ebe6de",
-  cardInk: "#1b1b1b",
-  cardMuted: "#5e5a54",
-  ring: "#f4f2ee",
-  locatorLand: "#cfcbc4",
-  locatorFocus: "#6f6a62",
+  ground: "#ffffff",
+  land: "#edeeef",
+  park: "#d5d7db",
+  water: "#d7e0e6",
+  waterEdge: "#b7bcc3",
+  contour: "#818791",
+  ink: "#121212",
+  muted: "#818791",
+  route: "#121212",
+  card: "#ffffff",
+  cardInk: "#121212",
+  cardMuted: "#6b7280",
+  cardBorder: "#b7bcc3",
+  ring: "#ffffff",
+  locatorLand: "#d5d7db",
+  locatorFocus: "#4f5562",
 };
 
 const DARK: Palette = {
-  ground: "#161616",
-  land: "#3a3a3a",
-  park: "#525252",
-  water: "#101010",
-  waterEdge: "#8b969c",
-  contour: "#6a6a6a",
-  ink: "#f3f1ec",
-  muted: "#7a756e",
-  route: "#f3f1ec",
-  card: "#242424",
-  cardInk: "#f3f1ec",
-  cardMuted: "#c2bbb2",
-  ring: "#161616",
-  locatorLand: "#4a4a4a",
-  locatorFocus: "#ece8e1",
+  ground: "#121212",
+  land: "#191b22",
+  park: "#242831",
+  water: "#10141a",
+  waterEdge: "#343944",
+  contour: "#818791",
+  ink: "#ffffff",
+  muted: "#818791",
+  route: "#ffffff",
+  card: "#191b22",
+  cardInk: "#ffffff",
+  cardMuted: "#b7bcc3",
+  cardBorder: "#343944",
+  ring: "#121212",
+  locatorLand: "#242831",
+  locatorFocus: "#d5d7db",
 };
+
+const JOURNEY_FONT = "'JetBrains Mono', monospace";
+const SITE_FONT = "SFM, 'JetBrains Mono', monospace";
+let activeTheme: ThemeKind = "light";
 
 const MARGIN = 48;
 const MAP_R = 392;
@@ -99,6 +107,7 @@ const LOCATOR_R = 126;
 const CARD_PAD = 32;
 
 export function renderJourney(doc: MapDocument, geography: Geography, theme: ThemeKind = doc.theme): string {
+  activeTheme = theme;
   const layout = journeyLayout(doc);
   const palette = theme === "dark" ? DARK : LIGHT;
   const width = layout?.width ?? 1080;
@@ -158,16 +167,7 @@ export function renderJourney(doc: MapDocument, geography: Geography, theme: The
 <svg xmlns="http://www.w3.org/2000/svg" class="map-journey" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" role="img" overflow="hidden"${slugAttr}${coastal ? ` data-coast="ocean" data-corner-water="${cornerWater(layout, geography)}"` : ""}>
 <title>${title}</title>
 <style>
-.map-journey { --map-ground: ${palette.ground}; --map-land: ${palette.land}; --map-park: ${palette.park}; --map-water: ${palette.water}; --map-ink: ${palette.ink}; --map-route: ${palette.route}; --map-card: ${palette.card}; }
-.journey-land { fill: var(--map-land, ${palette.land}); }
-.journey-park { fill: var(--map-park, ${palette.park}); }
-.journey-water { fill: var(--map-water, ${palette.water}); stroke: var(--map-water-edge, ${palette.waterEdge}); stroke-width: 1.2; }
-.journey-ocean { fill: var(--map-water, ${palette.water}); stroke: none; }
-.journey-label { font-family: Helvetica, Arial, sans-serif; font-weight: 700; }
-.journey-card-title { font-family: Helvetica, Arial, sans-serif; font-weight: 700; }
-.journey-card-dates { font-family: Helvetica, Arial, sans-serif; }
-.journey-metric-label { font-family: Helvetica, Arial, sans-serif; letter-spacing: 0.08em; }
-.journey-metric-value { font-family: Helvetica, Arial, sans-serif; font-weight: 700; }
+${journeyStyle(theme, palette)}
 </style>
 <rect class="journey-ground" width="${width}" height="${height}" fill="${paint("--map-ground", palette.ground)}" />
 <defs>
@@ -567,7 +567,7 @@ function stopMarkup(
     number === null
       ? `<circle cx="${round(x)}" cy="${round(y)}" r="${radius}" fill="${paint("--map-ink", palette.ink)}" stroke="${paint("--map-ground", palette.ring)}" stroke-width="4" />`
       : `<circle cx="${round(x)}" cy="${round(y)}" r="${radius}" fill="${paint("--map-ink", palette.ink)}" stroke="${paint("--map-ground", palette.ring)}" stroke-width="5" />
-<text x="${round(x)}" y="${round(y + 1)}" text-anchor="middle" dominant-baseline="middle" font-family="Helvetica, Arial, sans-serif" font-size="18" font-weight="700" fill="${paint("--map-ground", palette.ring)}">${number}</text>`;
+<text x="${round(x)}" y="${round(y + 1)}" text-anchor="middle" dominant-baseline="middle" font-family="${journeyFont()}" font-size="16" font-weight="700" letter-spacing="-0.25" fill="${paint("--map-ground", palette.ring)}">${number}</text>`;
   return `<g class="journey-stop" data-location-id="${escapeXml(location.id)}">
 ${mark}
 <text class="journey-label" data-halo="${halo.kind}" x="${round(label.x)}" y="${round(label.y)}" text-anchor="${label.anchor}" dominant-baseline="${label.baseline}" font-size="${fontSize}" fill="${paint("--map-ink", palette.ink)}" stroke="${halo.stroke}" stroke-width="6" paint-order="stroke fill">${escapeXml(location.name)}</text>
@@ -622,7 +622,7 @@ function labelBox(
   label: ReturnType<typeof placeLabel>,
   fontSize: number,
 ): LabelBox {
-  const width = Math.max(fontSize, name.length * fontSize * 0.58);
+  const width = Math.max(fontSize, name.length * fontSize * 0.64);
   const height = fontSize * 1.15;
   let x = label.x;
   if (label.anchor === "end") x -= width;
@@ -745,25 +745,25 @@ function cardMarkup(doc: MapDocument, palette: Palette, layout: JourneyLayout): 
   const metrics = rowMetrics(doc);
   const titleY = y + CARD_PAD + 32;
   const datesY = titleY + 28;
-  const metricY = y + height - CARD_PAD - 22;
-  const metricSize = metrics.some((metric) => metric.value.length > 12) ? 20 : 26;
+  const metricY = y + height - CARD_PAD - 28;
+  const metricSize = metrics.some((metric) => metric.value.length > 12) ? 16 : 18;
   const metricMarkup =
     metrics.length === 0
       ? ""
       : metrics
           .map((metric, index) => {
             const mx = x + CARD_PAD + (index * (width - CARD_PAD * 2)) / metrics.length;
-            return `<text class="journey-metric-value" x="${mx}" y="${metricY}" font-size="${metricSize}" fill="${palette.cardInk}">${escapeXml(metric.value)}</text>
-<text class="journey-metric-label" x="${mx}" y="${metricY + 22}" font-size="14" fill="${palette.cardMuted}">${escapeXml(metric.label.toUpperCase())}</text>`;
+            return `<text class="journey-metric-label" x="${mx}" y="${metricY}" font-size="12" fill="${paint("--map-card-ink", palette.cardInk)}">${escapeXml(metric.label.toUpperCase())}</text>
+<text class="journey-metric-value" x="${mx}" y="${metricY + 22}" font-size="${metricSize}" fill="${paint("--map-card-ink", palette.cardInk)}">${escapeXml(metric.value.toUpperCase())}</text>`;
           })
           .join("");
   const datesMarkup = dates
-    ? `<text class="journey-card-dates" x="${titleX}" y="${datesY}" font-size="20" fill="${palette.cardMuted}">${escapeXml(dates.value)}</text>`
+    ? `<text class="journey-card-dates" x="${titleX}" y="${datesY}" font-size="14" fill="${paint("--map-card-ink", palette.cardInk)}">${escapeXml(dates.value.toUpperCase())}</text>`
     : "";
   return `<g class="journey-card">
-<rect class="journey-card-surface" x="${x}" y="${y}" width="${width}" height="${height}" rx="28" fill="${paint("--map-card", palette.card)}" />
+<rect class="journey-card-surface" x="${x}" y="${y}" width="${width}" height="${height}" rx="8" fill="${paint("--map-card", palette.card)}" stroke="${paint("--map-card-border", palette.cardBorder)}" stroke-width="1" />
 ${badge}
-<text class="journey-card-title" x="${titleX}" y="${titleY}" font-size="30" fill="${palette.cardInk}">${escapeXml(doc.title)}</text>
+<text class="journey-card-title" x="${titleX}" y="${titleY}" font-size="28" fill="${paint("--map-card-ink", palette.cardInk)}">${escapeXml(doc.title)}</text>
 ${datesMarkup}
 ${metricMarkup}
 </g>`;
@@ -790,11 +790,11 @@ function badgeMarkup(id: string, x: number, y: number, size: number, palette: Pa
     case "":
       return "";
     case "teton-skyline":
-      return tetonSkyline(x, y, size, palette.cardInk);
+      return tetonSkyline(x, y, size, paint("--map-card-ink", palette.cardInk));
     case "sedona-rocks":
-      return sedonaRocks(x, y, size, palette.cardInk);
+      return sedonaRocks(x, y, size, paint("--map-card-ink", palette.cardInk));
     case "catalina-island":
-      return catalinaIsland(x, y, size, palette.cardInk);
+      return catalinaIsland(x, y, size, paint("--map-card-ink", palette.cardInk));
     default:
       return "";
   }
@@ -803,27 +803,27 @@ function badgeMarkup(id: string, x: number, y: number, size: number, palette: Pa
 function tetonSkyline(x: number, y: number, size: number, ink: string): string {
   const s = size / 96;
   return `<g class="journey-badge" data-badge="teton-skyline" transform="translate(${x} ${y}) scale(${s})">
-<rect x="1.5" y="1.5" width="93" height="93" rx="18" fill="none" stroke="${ink}" stroke-width="1.6" />
+<rect x="1.5" y="1.5" width="93" height="93" rx="8" fill="none" stroke="${ink}" stroke-width="1.2" />
 <path d="M12 76 L20 68 L26 58 L32 66 L38 60 L44 52 L50 10 L56 40 L62 48 L68 36 L74 50 L80 62 L86 76 Z" fill="${ink}" />
-<path d="M14 80 H82" stroke="${ink}" stroke-width="1.6" stroke-linecap="round" />
+<path d="M14 80 H82" stroke="${ink}" stroke-width="1.2" stroke-linecap="round" />
 </g>`;
 }
 
 function sedonaRocks(x: number, y: number, size: number, ink: string): string {
   const s = size / 96;
   return `<g class="journey-badge" data-badge="sedona-rocks" transform="translate(${x} ${y}) scale(${s})">
-<rect x="1.5" y="1.5" width="93" height="93" rx="18" fill="none" stroke="${ink}" stroke-width="1.6" />
+<rect x="1.5" y="1.5" width="93" height="93" rx="8" fill="none" stroke="${ink}" stroke-width="1.2" />
 <path d="M14 74 L22 74 L26 52 L34 46 L40 58 L48 34 L58 34 L64 50 L72 42 L80 58 L84 74 Z" fill="${ink}" />
-<path d="M16 80 H82" stroke="${ink}" stroke-width="1.6" stroke-linecap="round" />
+<path d="M16 80 H82" stroke="${ink}" stroke-width="1.2" stroke-linecap="round" />
 </g>`;
 }
 
 function catalinaIsland(x: number, y: number, size: number, ink: string): string {
   const s = size / 96;
   return `<g class="journey-badge" data-badge="catalina-island" transform="translate(${x} ${y}) scale(${s})">
-<rect x="1.5" y="1.5" width="93" height="93" rx="18" fill="none" stroke="${ink}" stroke-width="1.6" />
+<rect x="1.5" y="1.5" width="93" height="93" rx="8" fill="none" stroke="${ink}" stroke-width="1.2" />
 <path d="M18 62 C28 48 40 44 52 50 C64 56 74 50 82 58 C74 70 58 74 44 70 C32 67 22 68 18 62 Z" fill="${ink}" />
-<path d="M22 78 H76" stroke="${ink}" stroke-width="1.6" stroke-linecap="round" />
+<path d="M22 78 H76" stroke="${ink}" stroke-width="1.2" stroke-linecap="round" />
 </g>`;
 }
 
@@ -998,8 +998,64 @@ function finitePoint(point: [number, number] | null): [number, number] | null {
   return point;
 }
 
+function journeyFont(): string {
+  return activeTheme === "variables" ? SITE_FONT : JOURNEY_FONT;
+}
+
+function journeyStyle(theme: ThemeKind, palette: Palette): string {
+  const font = theme === "variables" ? SITE_FONT : JOURNEY_FONT;
+  const faces = journeyFontFaces();
+  const type = `.journey-label { font-family: ${font}; font-weight: 700; letter-spacing: -0.25px; }
+.journey-card-title { font-family: ${font}; font-weight: 700; letter-spacing: -0.25px; }
+.journey-card-dates { font-family: ${font}; font-weight: 400; letter-spacing: -0.25px; }
+.journey-metric-label { font-family: ${font}; font-weight: 700; letter-spacing: -0.25px; }
+.journey-metric-value { font-family: ${font}; font-weight: 400; letter-spacing: -0.25px; }`;
+  if (theme !== "variables") {
+    return `${faces}
+.journey-land { fill: ${palette.land}; }
+.journey-park { fill: ${palette.park}; }
+.journey-water { fill: ${palette.water}; stroke: ${palette.waterEdge}; stroke-width: 1; }
+.journey-ocean { fill: ${palette.water}; stroke: none; }
+${type}`;
+  }
+  return `${faces}
+.map-journey { --color-neutral-200: #edeeef; --color-neutral-300: #d5d7db; --color-neutral-400: #b7bcc3; --color-neutral-500: #818791; --color-neutral-700: #4f5562; --color-neutral-800: #343944; --color-neutral-900: #242831; --color-neutral-1000: #191b22; --color-neutral-darkest: #121212; --color-neutral-lightest: #ffffff; --journey-water: ${LIGHT.water}; --journey-water-edge: ${LIGHT.waterEdge}; }
+body[dark-mode] .map-journey { --color-neutral-200: #191b22; --color-neutral-300: #242831; --color-neutral-400: #343944; --color-neutral-500: #818791; --color-neutral-700: #d5d7db; --color-neutral-800: #343944; --color-neutral-900: #242831; --color-neutral-1000: #191b22; --color-neutral-darkest: #ffffff; --color-neutral-lightest: #121212; --journey-water: ${DARK.water}; --journey-water-edge: ${DARK.waterEdge}; }
+.journey-land { fill: var(--color-neutral-200, ${LIGHT.land}); }
+.journey-park { fill: var(--color-neutral-300, ${LIGHT.park}); }
+.journey-water { fill: var(--journey-water, ${LIGHT.water}); stroke: var(--journey-water-edge, ${LIGHT.waterEdge}); stroke-width: 1; }
+.journey-ocean { fill: var(--journey-water, ${LIGHT.water}); stroke: none; }
+${type}`;
+}
+
 function paint(variable: string, fallback: string): string {
-  return `var(${variable}, ${fallback})`;
+  if (activeTheme !== "variables") return fallback;
+  switch (variable) {
+    case "--map-ground":
+      return `var(--color-neutral-lightest, ${fallback})`;
+    case "--map-ink":
+    case "--map-route":
+    case "--map-card-ink":
+      return `var(--color-neutral-darkest, ${fallback})`;
+    case "--map-land":
+      return `var(--color-neutral-200, ${fallback})`;
+    case "--map-park":
+    case "--map-locator-land":
+      return `var(--color-neutral-300, ${fallback})`;
+    case "--map-card-border":
+      return `var(--color-neutral-400, ${fallback})`;
+    case "--map-contour":
+    case "--map-muted":
+      return `var(--color-neutral-500, ${fallback})`;
+    case "--map-locator-focus":
+      return `var(--color-neutral-700, ${fallback})`;
+    case "--map-card":
+      return `var(--color-neutral-lightest, ${fallback})`;
+    case "--map-water":
+      return `var(--journey-water, ${fallback})`;
+    default:
+      return `var(${variable}, ${fallback})`;
+  }
 }
 
 function escapeXml(value: string): string {

@@ -145,11 +145,12 @@ check("journey falls back to a curve when roads are absent", tetonSvg.includes('
 check("journey numbers the first stop", tetonSvg.includes(">1</text>"));
 check("journey keeps the summit as a landmark", tetonSvg.includes('class="journey-landmark"'));
 check("journey draws the skyline badge", tetonSvg.includes('data-badge="teton-skyline"'));
-check("journey card shows the journal dates", tetonSvg.includes("May 18-21 2025"));
+check("journey card shows the journal dates", tetonSvg.includes("MAY 18-21 2025"));
 check("journey card keeps dates as a subtitle", tetonSvg.includes('class="journey-card-dates"'));
 for (const issue of journeyLayoutIssues(tetonSvg)) check(`grand teton layout: ${issue}`, false);
 const tetonDark = renderMap({ ...teton, theme: "dark" }, tetonGeography);
-check("dark journey uses the dark ground", tetonDark.includes("#161616"));
+check("dark journey uses the dark ground", tetonDark.includes("#121212"));
+check("journey embeds a subset font", tetonSvg.includes("@font-face") && tetonSvg.includes("JetBrains Mono"));
 
 for (const name of ["sedona-journey.json", "catalina-island-journey.json"]) {
   const journey = normalizeDocument(JSON.parse(readFileSync(resolve(root, "maps", name), "utf8")));

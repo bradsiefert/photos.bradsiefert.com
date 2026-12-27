@@ -6,11 +6,13 @@
 
 body {
   margin: 0;
-  background: #f7f6f3;
-  color: #1c1917;
-  font-family: Helvetica, Arial, sans-serif;
-  font-size: 15px;
-  line-height: 1.45;
+  background: #ffffff;
+  color: #121212;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 16px;
+  font-weight: 400;
+  letter-spacing: -0.25px;
+  line-height: 1.4;
 }
 
 button,
@@ -23,29 +25,29 @@ textarea {
 
 button {
   border: 0;
-  border-radius: 2px;
-  background: #1c1917;
-  color: #f6f4f0;
+  border-radius: 8px;
+  background: #121212;
+  color: #ffffff;
   padding: 0.45rem 0.75rem;
   cursor: pointer;
 }
 
 button:hover {
-  background: #000;
+  background: #343944;
 }
 
 .button-secondary {
   background: transparent;
-  color: #1c1917;
-  border: 1px solid #c9c3b8;
+  color: #121212;
+  border: 1px solid #b7bcc3;
 }
 
 .button-secondary:hover {
-  background: #efeae2;
+  background: #edeeef;
 }
 
 :focus-visible {
-  outline: 2px solid #1c1917;
+  outline: 2px solid #121212;
   outline-offset: 2px;
 }
 
@@ -57,40 +59,46 @@ button:hover {
 
 h1,
 h2 {
-  font-weight: 600;
+  font-weight: 700;
+  letter-spacing: -0.25px;
 }
 
 h1 {
   margin: 0 0 0.25rem;
-  font-size: 1.6rem;
+  font-size: 1.75rem;
 }
 
 h2 {
   margin: 0 0 0.6rem;
   font-size: 1rem;
+  text-transform: uppercase;
+  letter-spacing: 1px;
 }
 
 .map-lede {
   margin: 0 0 1.25rem;
   max-width: 42rem;
-  color: #4e4944;
+  color: #4f5562;
 }
 
 .map-hint {
   margin: 0.75rem 0 0;
-  color: #6f6a63;
+  color: #6b7280;
   font-size: 0.92rem;
 }
 
 fieldset {
-  border: 1px solid #e4dfd6;
-  border-radius: 2px;
+  border: 1px solid #b7bcc3;
+  border-radius: 8px;
   margin: 0 0 1rem;
   padding: 0.85rem 0.9rem 1rem;
 }
 
 legend {
   padding: 0 0.3rem;
+  font-weight: 700;
+  font-size: 12px;
+  text-transform: uppercase;
 }
 
 .map-settings-grid,
@@ -132,15 +140,15 @@ input,
 select,
 textarea {
   width: 100%;
-  border: 1px solid #d5d0c8;
-  border-radius: 2px;
+  border: 1px solid #b7bcc3;
+  border-radius: 8px;
   background: #fff;
   padding: 0.4rem 0.45rem;
 }
 
 textarea {
   resize: vertical;
-  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
   font-size: 13px;
 }
 
@@ -162,8 +170,10 @@ textarea {
 
 .location-columns {
   margin-bottom: 0.25rem;
-  color: #6f6a63;
+  color: #6b7280;
   font-size: 0.78rem;
+  text-transform: uppercase;
+  font-weight: 700;
 }
 
 .location-columns[hidden] {
@@ -172,11 +182,11 @@ textarea {
 
 .location-row {
   padding: 0.3rem 0.15rem;
-  border-top: 1px solid #e6e1d8;
+  border-top: 1px solid #d5d7db;
 }
 
 .location-row-selected {
-  background: #f3efe7;
+  background: #edeeef;
 }
 
 .location-row input,
@@ -190,13 +200,13 @@ textarea {
 
 .location-empty {
   margin: 0;
-  color: #6f6a63;
+  color: #6b7280;
 }
 
 .map-status {
   min-height: 1.3em;
   margin: 0.4rem 0;
-  color: #6f6a63;
+  color: #6b7280;
 }
 
 .span-warning {
@@ -206,8 +216,9 @@ textarea {
   gap: 0.75rem;
   margin: 0 0 0.9rem;
   padding: 0.75rem 0.9rem;
-  background: #f4ead3;
-  border: 1px solid #e2d2a8;
+  background: #f7f7f7;
+  border: 1px solid #b7bcc3;
+  border-radius: 8px;
 }
 
 .span-warning[hidden] {
@@ -228,8 +239,9 @@ textarea {
   display: block;
   width: 100%;
   height: auto;
-  background: #f4f1ea;
-  border: 1px solid #e4dfd6;
+  background: #ffffff;
+  border: 1px solid #b7bcc3;
+  border-radius: 8px;
   cursor: crosshair;
 }
 

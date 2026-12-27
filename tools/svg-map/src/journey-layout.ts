@@ -32,7 +32,7 @@ export function journeyLayoutIssues(svg: string): string[] {
   if (svg.includes('data-coast="ocean"')) {
     const disk = svg.match(/<circle class="journey-map-disk"[^>]* fill="([^"]+)"/);
     const fill = disk?.[1] ?? "";
-    if (!fill.includes("--map-water") && !fill.includes("#f7f8f8") && !fill.includes("#101010")) {
+    if (!fill.includes("--map-water") && !fill.includes("--journey-water") && !fill.includes("#d7e0e6") && !fill.includes("#10141a")) {
       issues.push("coastal frame leaves non-land as land fill");
     }
     const oceanCss = svg.match(/\.journey-ocean \{([^}]*)\}/)?.[1] ?? "";
