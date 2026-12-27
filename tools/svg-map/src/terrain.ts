@@ -44,7 +44,7 @@ export async function loadTerrainContours(
 
   const grid = await loadElevationGrid(west, south, east, north, viewWidth, viewHeight, detail);
   if (!grid) return null;
-  const interval = detail === "fine" ? 20 : chooseInterval(grid, viewWidth, viewHeight);
+  const interval = detail === "fine" ? 40 : chooseInterval(grid, viewWidth, viewHeight);
   const traced = traceContours(grid, interval);
   const lines = detail === "fine" ? thinSteepContours(traced, grid, interval, viewWidth, viewHeight) : traced;
   if (lines.length === 0) return null;

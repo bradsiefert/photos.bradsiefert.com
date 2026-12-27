@@ -16,6 +16,7 @@
   "locatorRegion": "California",
   "extent": [-118.605, 33.318, -118.312, 33.478],
   "inset": 58,
+  "mapDx": -78,
   "showLand": true,
   "showLakes": true,
   "showTerrain": true,
@@ -48,8 +49,8 @@
     {
       "id": "orizaba",
       "name": "Mount Orizaba",
-      "lat": 33.3764,
-      "lng": -118.4197,
+      "lat": 33.3768065,
+      "lng": -118.4182485,
       "mark": "dot",
       "labelAnchor": "w",
       "role": "landmark"

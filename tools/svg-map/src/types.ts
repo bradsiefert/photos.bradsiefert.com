@@ -54,6 +54,7 @@ export type MapDocument = {
   locatorRegion?: string;
   extent?: [west: number, south: number, east: number, north: number];
   inset?: number;
+  mapDx?: number;
   terrainDetail?: "standard" | "fine";
   metrics: Metric[];
   regionName?: string;

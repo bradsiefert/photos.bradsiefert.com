@@ -42,6 +42,8 @@ export function journeyLayoutIssues(svg: string): string[] {
     if (!svg.includes('class="journey-ocean"') && !svg.includes('class="journey-land"')) {
       issues.push("coastal frame is missing ocean or land");
     }
+    const corners = svg.match(/data-corner-water="([01]{4})"/)?.[1] ?? "";
+    if (corners !== "1111") issues.push("coastal corner region is not water");
   }
 
   const labels = labelBoxes(svg);
@@ -57,6 +59,31 @@ export function journeyLayoutIssues(svg: string): string[] {
       if (boxesOverlap(labels[i], labels[j])) {
         issues.push(`labels overlap: ${labels[i].name} / ${labels[j].name}`);
       }
+    }
+  }
+  if (locator) {
+    for (const dot of dots) {
+      if (circlesOverlap(locator, dot)) issues.push("locator overlaps a dot");
+    }
+    for (const label of labels) {
+      if (boxHitsCircle(label, locator)) issues.push(`locator overlaps a label: ${label.name}`);
+    }
+    if (svg.includes('data-coast="ocean"') && landHitsCircle(svg, locator, "journey-land")) {
+      issues.push("locator overlaps the landmass");
+    }
+    if (!svg.includes('data-coast="ocean"') && landHitsCircle(svg, locator, "journey-park")) {
+      issues.push("locator overlaps the landmass");
+    }
+  }
+  if (card) {
+    for (const dot of dots) {
+      if (circleHitsRect(dot, card)) issues.push("card overlaps a dot");
+    }
+    for (const label of labels) {
+      if (boxesOverlap(label, card)) issues.push(`card overlaps a label: ${label.name}`);
+    }
+    if (svg.includes('data-coast="ocean"') && landHitsRect(svg, card, "journey-land")) {
+      issues.push("card overlaps the landmass");
     }
   }
   return issues;
@@ -149,6 +176,34 @@ function boxesOverlap(a: Box, b: Box): boolean {
 
 function pointInBox(point: [number, number], box: Box, pad: number): boolean {
   return point[0] >= box.x - pad && point[0] <= box.x + box.width + pad && point[1] >= box.y - pad && point[1] <= box.y + box.height + pad;
+}
+
+function circlesOverlap(a: Circle, b: Circle): boolean {
+  const dx = a.cx - b.cx;
+  const dy = a.cy - b.cy;
+  return dx * dx + dy * dy < (a.r + b.r) * (a.r + b.r);
+}
+
+function landHitsCircle(svg: string, circle: Circle, className: string): boolean {
+  for (const match of svg.matchAll(new RegExp(`<path class="${className}" d="([^"]+)"`, "g"))) {
+    const nums = [...match[1].matchAll(/-?\d+(?:\.\d+)?/g)].map((item) => Number(item[0]));
+    for (let i = 0; i + 1 < nums.length; i += 2) {
+      const dx = nums[i] - circle.cx;
+      const dy = nums[i + 1] - circle.cy;
+      if (dx * dx + dy * dy < circle.r * circle.r) return true;
+    }
+  }
+  return false;
+}
+
+function landHitsRect(svg: string, rect: Box, className: string): boolean {
+  for (const match of svg.matchAll(new RegExp(`<path class="${className}" d="([^"]+)"`, "g"))) {
+    const nums = [...match[1].matchAll(/-?\d+(?:\.\d+)?/g)].map((item) => Number(item[0]));
+    for (let i = 0; i + 1 < nums.length; i += 2) {
+      if (pointInBox([nums[i], nums[i + 1]], rect, 0)) return true;
+    }
+  }
+  return false;
 }
 
 function circleHitsRect(circle: Circle, rect: Box): boolean {

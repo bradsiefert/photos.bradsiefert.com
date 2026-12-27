@@ -80,6 +80,7 @@ export function serializeDocument(doc: MapDocument): string {
       ...(doc.locatorRegion ? { locatorRegion: doc.locatorRegion } : {}),
       ...(doc.extent ? { extent: doc.extent } : {}),
       ...(doc.inset != null ? { inset: doc.inset } : {}),
+      ...(doc.mapDx != null ? { mapDx: doc.mapDx } : {}),
       ...(doc.terrainDetail === "fine" ? { terrainDetail: "fine" } : {}),
       metrics: doc.metrics,
       ...(regionName ? { regionName } : {}),
@@ -148,6 +149,7 @@ export function normalizeDocument(value: unknown): MapDocument {
       : {}),
     ...(extentOf(record.extent) ? { extent: extentOf(record.extent) } : {}),
     ...(insetOf(record.inset) != null ? { inset: insetOf(record.inset) } : {}),
+    ...(mapDxOf(record.mapDx) != null ? { mapDx: mapDxOf(record.mapDx) } : {}),
     ...(record.terrainDetail === "fine" ? { terrainDetail: "fine" as const } : {}),
     metrics: metricsOf(record.metrics),
     ...(regionName ? { regionName } : {}),
@@ -230,6 +232,12 @@ function insetOf(value: unknown): number | undefined {
   const inset = numberOr(value, Number.NaN);
   if (!Number.isFinite(inset) || inset < 24 || inset > 180) return undefined;
   return inset;
+}
+
+function mapDxOf(value: unknown): number | undefined {
+  const dx = numberOr(value, Number.NaN);
+  if (!Number.isFinite(dx) || dx === 0 || Math.abs(dx) > 160) return undefined;
+  return dx;
 }
 
 function metricsOf(value: unknown): Metric[] {

@@ -107,6 +107,27 @@ const sampled = georef ? sampleGridElevation(georef, -118.495, 33.495) : null;
 check("catalina contours use the GeoTIFF extent", corner !== null && Math.abs(corner[0] + 118.495) < 1e-9 && Math.abs(corner[1] - 33.495) < 1e-9);
 check("request bbox is not the contour transform", georef !== null && Math.abs(georef.north - 33.42) > 0.05);
 check("georeferenced sample reads the marked cell", sampled !== null && Math.abs(sampled - 42) < 0.01);
+const shifted = elevationGridFromTiff(shiftedExtentFixture());
+const shiftedSample = shifted ? sampleGridElevation(shifted, -111.78, 34.82) : null;
+const requestSample = shifted
+  ? sampleGridElevation(
+      {
+        ...shifted,
+        originLng: -111.82,
+        originLat: 34.89,
+        scaleX: 0.0225,
+        scaleY: 0.025,
+        west: -111.82,
+        east: -111.73,
+        south: 34.79,
+        north: 34.89,
+      },
+      -111.78,
+      34.82,
+    )
+  : null;
+check("returned extent places the summit on the marked cell", shiftedSample !== null && Math.abs(shiftedSample - 1492) < 0.01);
+check("requested bbox is the wrong contour transform", requestSample === null || Math.abs(requestSample - 1492) > 1);
 
 const teton = normalizeDocument(
   JSON.parse(readFileSync(resolve(root, "maps", "grand-teton-journey.json"), "utf8")),
@@ -145,6 +166,7 @@ const coastalIssues = journeyLayoutIssues(
 );
 check("coastal check flags land fill on a water frame", coastalIssues.includes("coastal frame leaves non-land as land fill"));
 check("coastal check flags a stroked ocean edge", coastalIssues.includes("ocean outline follows a data-extent edge"));
+check("coastal check flags land in a corner region", coastalIssues.includes("coastal corner region is not water"));
 
 const lakesDoc: MapDocument = {
   id: "lake-michigan",
@@ -229,6 +251,50 @@ function catalinaGeorefFixture(): ArrayBuffer {
   view.setFloat64(scaleOffset + 8, 0.01, true);
   view.setFloat64(scaleOffset + 16, 0, true);
   const tie = [0, 0, 0, -118.5, 33.5, 0];
+  tie.forEach((value, index) => view.setFloat64(tieOffset + index * 8, value, true));
+  values.forEach((value, index) => view.setFloat32(pixelOffset + index * 4, value, true));
+  return bytes;
+}
+
+function shiftedExtentFixture(): ArrayBuffer {
+  const width = 4;
+  const height = 4;
+  const values = new Float32Array(width * height);
+  values[2 * width + 1] = 1492;
+  const pixelBytes = values.byteLength;
+  const scaleOffset = 8 + 2 + 12 * 10 + 4;
+  const tieOffset = scaleOffset + 24;
+  const pixelOffset = tieOffset + 48;
+  const bytes = new ArrayBuffer(pixelOffset + pixelBytes);
+  const view = new DataView(bytes);
+  view.setUint16(0, 0x4949, true);
+  view.setUint16(2, 42, true);
+  view.setUint32(4, 8, true);
+  view.setUint16(8, 10, true);
+  const entries: Array<[number, number, number, number]> = [
+    [256, 3, 1, width],
+    [257, 3, 1, height],
+    [258, 3, 1, 32],
+    [259, 3, 1, 1],
+    [273, 4, 1, pixelOffset],
+    [277, 3, 1, 1],
+    [278, 3, 1, height],
+    [339, 3, 1, 3],
+    [33550, 12, 3, scaleOffset],
+    [33922, 12, 6, tieOffset],
+  ];
+  entries.forEach((entry, index) => {
+    const at = 10 + index * 12;
+    view.setUint16(at, entry[0], true);
+    view.setUint16(at + 2, entry[1], true);
+    view.setUint32(at + 4, entry[2], true);
+    if (entry[1] === 3) view.setUint16(at + 8, entry[3], true);
+    else view.setUint32(at + 8, entry[3], true);
+  });
+  view.setFloat64(scaleOffset, 0.04, true);
+  view.setFloat64(scaleOffset + 8, 0.04, true);
+  view.setFloat64(scaleOffset + 16, 0, true);
+  const tie = [0, 0, 0, -111.84, 34.92, 0];
   tie.forEach((value, index) => view.setFloat64(tieOffset + index * 8, value, true));
   values.forEach((value, index) => view.setFloat32(pixelOffset + index * 4, value, true));
   return bytes;

@@ -118,8 +118,8 @@ export function renderJourney(doc: MapDocument, geography: Geography, theme: The
   path.digits(1);
 
   const coastal = isCoastal(geography);
-  const land = featureMarkup(geography.land, path, "journey-land");
-  const shoreLand = geography.shoreLand ? featureMarkup(geography.shoreLand, path, "journey-land") : "";
+  const land = coastal ? "" : featureMarkup(geography.land, path, "journey-land");
+  const shoreLand = geography.shoreLand ? shoreLandMarkup(geography.shoreLand, path) : "";
   const park = geography.park ? featureMarkup(geography.park, path, "journey-park") : "";
   const contours =
     doc.showTerrain !== false && geography.terrain
@@ -155,7 +155,7 @@ export function renderJourney(doc: MapDocument, geography: Geography, theme: The
   const card = cardMarkup(doc, palette, layout);
 
   return `<?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" class="map-journey" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" role="img" overflow="hidden"${slugAttr}${coastal ? ' data-coast="ocean"' : ""}>
+<svg xmlns="http://www.w3.org/2000/svg" class="map-journey" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" role="img" overflow="hidden"${slugAttr}${coastal ? ` data-coast="ocean" data-corner-water="${cornerWater(layout, geography)}"` : ""}>
 <title>${title}</title>
 <style>
 .map-journey { --map-ground: ${palette.ground}; --map-land: ${palette.land}; --map-park: ${palette.park}; --map-water: ${palette.water}; --map-ink: ${palette.ink}; --map-route: ${palette.route}; --map-card: ${palette.card}; }
@@ -192,7 +192,7 @@ export function journeyLayout(doc: MapDocument): JourneyLayout | null {
   const locations = doc.locations.filter(usable);
   if (locations.length === 0) return null;
   const width = 1080;
-  const mapCx = 500;
+  const mapCx = 500 + (doc.mapDx ?? 0);
   const mapCy = MARGIN + MAP_R;
   const mapR = MAP_R;
   const pad = doc.inset ?? 118;
@@ -817,6 +817,23 @@ function isCoastal(geography: Geography): boolean {
   return Boolean(geography.shoreLand && geography.shoreLand.features.length > 0);
 }
 
+function cornerWater(layout: JourneyLayout, geography: Geography): string {
+  const inset = layout.mapR * 0.72;
+  const corners: Array<[number, number]> = [
+    [layout.mapCx - inset, layout.mapCy - inset],
+    [layout.mapCx + inset, layout.mapCy - inset],
+    [layout.mapCx - inset, layout.mapCy + inset],
+    [layout.mapCx + inset, layout.mapCy + inset],
+  ];
+  return corners
+    .map(([x, y]) => {
+      const inverted = layout.projection.invert?.([x, y]);
+      if (!inverted || !Number.isFinite(inverted[0]) || !Number.isFinite(inverted[1])) return "0";
+      return pointOnLand(inverted, geography) ? "0" : "1";
+    })
+    .join("");
+}
+
 function oceanMarkup(collection: FeatureCollection, path: ReturnType<typeof geoPath>): string {
   return collection.features
     .map((feature) => {
@@ -867,12 +884,12 @@ function labelSurface(
 }
 
 function pointOnLand(point: [number, number], geography: Geography): boolean {
-  const collections = [geography.shoreLand, geography.land].filter((collection): collection is FeatureCollection =>
-    Boolean(collection),
+  const collections = [geography.shoreLand, isCoastal(geography) ? null : geography.land].filter(
+    (collection): collection is FeatureCollection => Boolean(collection),
   );
   for (const collection of collections) {
     for (const feature of collection.features) {
-      if (feature.geometry && geoContains(oriented(feature), point)) return true;
+      if (feature.geometry && geoContains(smallSphere(feature), point)) return true;
     }
   }
   return false;
@@ -888,6 +905,16 @@ function featureMarkup(
       const d = path(oriented(feature));
       if (!d) return "";
       return `<path class="${className}" d="${d}" fill-rule="evenodd" />`;
+    })
+    .join("");
+}
+
+function shoreLandMarkup(collection: FeatureCollection, path: ReturnType<typeof geoPath>): string {
+  return collection.features
+    .map((feature) => {
+      const d = path(smallSphere(feature));
+      if (!d) return "";
+      return `<path class="journey-land" d="${d}" fill-rule="evenodd" />`;
     })
     .join("");
 }

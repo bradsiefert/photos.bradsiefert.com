@@ -39,8 +39,8 @@
     {
       "id": "airport-mesa",
       "name": "Airport Mesa",
-      "lat": 34.8533,
-      "lng": -111.7886,
+      "lat": 34.8532049,
+      "lng": -111.7848992,
       "mark": "dot",
       "labelAnchor": "w",
       "role": "stop"
@@ -48,8 +48,8 @@
     {
       "id": "cathedral-rock",
       "name": "Cathedral Rock",
-      "lat": 34.8206,
-      "lng": -111.7894,
+      "lat": 34.8198194,
+      "lng": -111.792835,
       "mark": "dot",
       "labelAnchor": "w",
       "role": "stop"
@@ -57,8 +57,8 @@
     {
       "id": "bell-rock",
       "name": "Bell Rock",
-      "lat": 34.8047,
-      "lng": -111.7653,
+      "lat": 34.8003618,
+      "lng": -111.7644804,
       "mark": "dot",
       "labelAnchor": "e",
       "role": "stop"
