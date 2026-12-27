@@ -1,22 +1,25 @@
-import { geoBounds, geoEquirectangular, geoMercator, geoPath } from "d3-geo";
+import { geoBounds, geoContains, geoEquirectangular, geoMercator, geoPath } from "d3-geo";
 import type { GeoPath, GeoProjection } from "d3-geo";
 import type {
   Feature,
   FeatureCollection,
+  FrameKind,
   Geography,
   Geometry,
   Location,
   MapDocument,
-  Mark,
   ProjectionKind,
 } from "./types";
 
-const PAPER = "#f4f1ea";
-const LAND = "#ddd6cb";
-const SHORE = "#8d877d";
-const INK = "#1f1d1a";
+const GROUND = "#ffffff";
+const LAND = "#e6e6e6";
+const DOT = "#b3b3b3";
+const LABEL = "#9a9a9a";
+const REGION = "#b0b0b0";
 const CLIP_BLEED = 24;
-const LABEL_GAP = 8;
+const LABEL_GAP = 7;
+const PLACE_FONT = "Georgia, 'Times New Roman', serif";
+const REGION_FONT = "Georgia, 'Times New Roman', serif";
 
 type BBox = [west: number, south: number, east: number, north: number];
 
@@ -34,6 +37,7 @@ type Layout = {
   margin: number;
   frame: Frame;
   projection: GeoProjection;
+  country: Feature | null;
 };
 
 type IndexedFeature = {
@@ -46,7 +50,7 @@ const bboxIndex = new WeakMap<FeatureCollection, IndexedFeature[]>();
 export function renderMap(doc: MapDocument, geography: Geography): string {
   const width = clamp(doc.width, 64, 4096, 1080);
   const height = clamp(doc.height, 64, 4096, 420);
-  const layout = layoutMap(doc);
+  const layout = layoutMap(doc, geography);
   const title = escapeXml(doc.title.trim() || "Map");
   const slug = doc.journalSlug?.trim();
   const slugAttr = slug ? ` data-journal-slug="${escapeXml(slug)}"` : "";
@@ -61,28 +65,28 @@ export function renderMap(doc: MapDocument, geography: Geography): string {
     const path = geoPath(layout.projection);
     path.digits(1);
     const window = viewWindow(layout);
-    const land =
-      doc.showLand !== false ? featurePaths(geography.land, window, path, "map-land", LAND) : "";
+    const land = doc.showLand !== false ? landMarkup(layout, geography, window, path) : "";
     const lakes =
-      doc.showLakes !== false ? featurePaths(geography.lakes, window, path, "map-lake", PAPER) : "";
+      doc.showLakes !== false ? featurePaths(geography.lakes, window, path, "map-lake") : "";
     geographyMarkup = `<g class="map-geography" clip-path="url(#map-frame)">${land}${lakes}</g>`;
-    marks = markMarkup(doc, layout.projection);
+    marks = markMarkup(doc, layout, geography);
   }
 
   return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" class="map-locator" viewBox="0 0 ${px(width)} ${px(height)}" width="${px(width)}" height="${px(height)}" role="img" overflow="hidden"${slugAttr}>
 <title>${title}</title>
 <style>
-.map-paper { fill: ${PAPER}; }
-.map-land { fill: ${LAND}; stroke: ${SHORE}; stroke-width: 0.75; stroke-linejoin: round; }
-.map-lake { fill: ${PAPER}; stroke: ${SHORE}; stroke-width: 0.75; stroke-linejoin: round; }
-.map-mark-dot, .map-mark-pin { fill: ${INK}; }
-.map-label { font-family: Helvetica, Arial, sans-serif; font-size: 13px; fill: ${INK}; }
+.map-ground { fill: ${GROUND}; }
+.map-land { fill: ${LAND}; }
+.map-lake { fill: ${GROUND}; }
+.map-mark-dot { fill: ${DOT}; }
+.map-label { font-family: ${PLACE_FONT}; font-style: italic; font-size: 15px; fill: ${LABEL}; }
+.map-region { font-family: ${REGION_FONT}; font-size: 11px; letter-spacing: 0.28em; fill: ${REGION}; }
 </style>
 <defs>
 <clipPath id="map-frame"><rect width="${px(width)}" height="${px(height)}" /></clipPath>
 </defs>
-<rect class="map-paper" width="${px(width)}" height="${px(height)}" fill="${PAPER}" />
+<rect class="map-ground" width="${px(width)}" height="${px(height)}" fill="${GROUND}" />
 ${geographyMarkup}
 ${marks}
 </svg>
@@ -90,7 +94,7 @@ ${marks}
 }
 
 export function frameLatitudeSpan(doc: MapDocument): number | null {
-  const frame = placeFrame(doc);
+  const frame = placeFrame(doc, null);
   if (!frame) return null;
   return frame.north - frame.south;
 }
@@ -99,8 +103,9 @@ export function projectMapPoint(
   doc: MapDocument,
   lng: number,
   lat: number,
+  geography?: Geography,
 ): [number, number] | null {
-  const layout = layoutMap(doc);
+  const layout = layoutMap(doc, geography ?? emptyGeography());
   if (!layout) return null;
   return finitePoint(layout.projection([lng, lat]));
 }
@@ -109,20 +114,28 @@ export function invertMapPoint(
   doc: MapDocument,
   x: number,
   y: number,
+  geography?: Geography,
 ): [number, number] | null {
-  const layout = layoutMap(doc);
+  const layout = layoutMap(doc, geography ?? emptyGeography());
   if (!layout || typeof layout.projection.invert !== "function") return null;
   const inverted = layout.projection.invert([x, y]);
   if (!inverted || !Number.isFinite(inverted[0]) || !Number.isFinite(inverted[1])) return null;
   return [inverted[0], inverted[1]];
 }
 
-function layoutMap(doc: MapDocument): Layout | null {
-  const frame = placeFrame(doc);
+function emptyGeography(): Geography {
+  const empty: FeatureCollection = { type: "FeatureCollection", features: [] };
+  return { land: empty, lakes: empty, countries: empty };
+}
+
+function layoutMap(doc: MapDocument, geography: Geography): Layout | null {
+  const country = countryForPlaces(doc, geography);
+  const frame = placeFrame(doc, country);
   if (!frame) return null;
   const width = clamp(doc.width, 64, 4096, 1080);
   const height = clamp(doc.height, 64, 4096, 420);
-  const margin = Math.max(12, Math.min(48, width / 8, height / 6));
+  const margin = 28;
+  const crop = clamp(doc.crop, 0, 0.45, 0.1);
   const projection = createProjection(doc.projection);
   // Fit the corner points. A polygon ring would be read as the rest of the sphere.
   const centerLng = (frame.west + frame.east) / 2;
@@ -135,7 +148,15 @@ function layoutMap(doc: MapDocument): Layout | null {
     ],
     frame.polygon,
   );
-  return { width, height, margin, frame, projection };
+  if (crop > 0) {
+    const scale = projection.scale() * (1 + crop);
+    const [tx, ty] = projection.translate();
+    const cx = width / 2;
+    const cy = height / 2;
+    projection.scale(scale);
+    projection.translate([cx - (cx - tx) * (1 + crop), cy - (cy - ty) * (1 + crop)]);
+  }
+  return { width, height, margin, frame, projection, country };
 }
 
 function createProjection(kind: ProjectionKind): GeoProjection {
@@ -151,7 +172,11 @@ function createProjection(kind: ProjectionKind): GeoProjection {
   }
 }
 
-function placeFrame(doc: MapDocument): Frame | null {
+function placeFrame(doc: MapDocument, country: Feature | null): Frame | null {
+  if (doc.frame === "country" && country) {
+    const bounds = featureBounds(country);
+    if (bounds) return frameFromBounds(bounds, 0.02, 0.05);
+  }
   const locations = usableLocations(doc);
   if (locations.length === 0) return null;
   const points: FeatureCollection = {
@@ -164,15 +189,19 @@ function placeFrame(doc: MapDocument): Frame | null {
   };
   const [[west0, south0], [east0, north0]] = geoBounds(points);
   if (![west0, south0, east0, north0].every(Number.isFinite)) return null;
+  return frameFromBounds([west0, south0, east0, north0], doc.padding, doc.minSpan);
+}
 
-  let west = west0;
-  let east = east0;
-  let south = south0;
-  let north = north0;
+function frameFromBounds(
+  bounds: BBox,
+  paddingValue: number,
+  minSpanValue: number,
+): Frame | null {
+  let [west, south, east, north] = bounds;
   if (east < west) east += 360;
 
-  const minSpan = clamp(doc.minSpan, 0.05, 60, 0.35);
-  const padding = clamp(doc.padding, 0, 1.5, 0.28);
+  const minSpan = clamp(minSpanValue, 0.02, 60, 0.12);
+  const padding = clamp(paddingValue, 0, 1.5, 0.08);
   let latSpan = north - south;
   let lngSpan = east - west;
   if (latSpan < minSpan) {
@@ -235,11 +264,25 @@ function viewWindow(layout: Layout): Frame {
   const latBleed = ((layout.frame.north - layout.frame.south) * layout.margin) / innerH;
   return {
     ...layout.frame,
-    west: layout.frame.west - lngBleed,
-    east: layout.frame.east + lngBleed,
-    south: layout.frame.south - latBleed * 1.35,
-    north: layout.frame.north + latBleed * 1.35,
+    west: layout.frame.west - lngBleed - 0.4,
+    east: layout.frame.east + lngBleed + 0.4,
+    south: layout.frame.south - latBleed * 1.35 - 0.4,
+    north: layout.frame.north + latBleed * 1.35 + 0.4,
   };
+}
+
+function landMarkup(
+  layout: Layout,
+  geography: Geography,
+  window: Frame,
+  path: GeoPath,
+): string {
+  if (layout.country) {
+    const d = path(layout.country);
+    if (!d) return "";
+    return `<path class="map-land" fill="${LAND}" fill-rule="evenodd" d="${d}" />`;
+  }
+  return featurePaths(geography.land, window, path, "map-land");
 }
 
 function featurePaths(
@@ -247,16 +290,14 @@ function featurePaths(
   frame: Frame,
   path: GeoPath,
   className: string,
-  fill: string,
 ): string {
+  const fill = className === "map-lake" ? GROUND : LAND;
   const parts: string[] = [];
   for (const item of indexFeatures(collection)) {
     if (!intersects(item.bbox, frame)) continue;
     const d = path(item.feature);
     if (!d) continue;
-    parts.push(
-      `<path class="${className}" fill="${fill}" stroke="${SHORE}" stroke-width="0.75" stroke-linejoin="round" fill-rule="evenodd" d="${d}" />`,
-    );
+    parts.push(`<path class="${className}" fill="${fill}" fill-rule="evenodd" d="${d}" />`);
   }
   return parts.join("");
 }
@@ -273,6 +314,38 @@ function indexFeatures(collection: FeatureCollection): IndexedFeature[] {
   }
   bboxIndex.set(collection, indexed);
   return indexed;
+}
+
+function countryForPlaces(doc: MapDocument, geography: Geography): Feature | null {
+  const locations = usableLocations(doc);
+  if (locations.length === 0 || geography.countries.features.length === 0) return null;
+  const counts = new Map<Feature, number>();
+  for (const location of locations) {
+    for (const item of indexFeatures(geography.countries)) {
+      if (!containsPoint(item, location.lng, location.lat)) continue;
+      counts.set(item.feature, (counts.get(item.feature) ?? 0) + 1);
+      break;
+    }
+  }
+  let best: Feature | null = null;
+  let bestCount = 0;
+  for (const [feature, count] of counts) {
+    if (count > bestCount) {
+      best = feature;
+      bestCount = count;
+    }
+  }
+  return best;
+}
+
+function containsPoint(item: IndexedFeature, lng: number, lat: number): boolean {
+  const [west, south, east, north] = item.bbox;
+  const latHit = lat >= south && lat <= north;
+  if (!latHit) return false;
+  const lngHit =
+    east >= west ? lng >= west && lng <= east : lng >= west || lng <= east;
+  if (!lngHit) return false;
+  return geoContains(item.feature, [lng, lat]);
 }
 
 function intersects(bbox: BBox, frame: Frame): boolean {
@@ -363,48 +436,79 @@ function geometryBBox(geometry: Geometry): BBox | null {
   return found ? bbox : null;
 }
 
-function markMarkup(doc: MapDocument, projection: GeoProjection): string {
+function featureBounds(feature: Feature): BBox | null {
+  if (!feature.geometry) return null;
+  return geometryBBox(feature.geometry);
+}
+
+function markMarkup(doc: MapDocument, layout: Layout, geography: Geography): string {
   const marks: string[] = [];
   const labels: string[] = [];
   for (const location of usableLocations(doc)) {
-    const point = finitePoint(projection([location.lng, location.lat]));
+    const point = finitePoint(layout.projection([location.lng, location.lat]));
     if (!point) continue;
     const [x, y] = point;
     const id = escapeXml(location.id);
-    marks.push(markShape(location.mark, x, y, id));
+    marks.push(
+      `<circle class="map-mark map-mark-dot" data-location-id="${id}" cx="${px(x)}" cy="${px(y)}" r="2.4" fill="${DOT}" />`,
+    );
     const label = location.name.replace(/\s+/g, " ").trim();
     if (!label) continue;
     const placed = placeLabel(location, x, y);
     labels.push(
-      `<text class="map-label" data-location-id="${id}" x="${px(placed.x)}" y="${px(placed.y)}" text-anchor="${placed.textAnchor}" dominant-baseline="${placed.baseline}" font-family="Helvetica, Arial, sans-serif" font-size="13" fill="${INK}">${escapeXml(label)}</text>`,
+      `<text class="map-label" data-location-id="${id}" x="${px(placed.x)}" y="${px(placed.y)}" text-anchor="${placed.textAnchor}" dominant-baseline="${placed.baseline}" font-family="${PLACE_FONT}" font-style="italic" font-size="15" fill="${LABEL}">${escapeXml(label)}</text>`,
     );
   }
-  return `<g class="map-marks">${marks.join("")}</g><g class="map-labels">${labels.join("")}</g>`;
+  const region = regionMarkup(doc, layout, geography);
+  return `<g class="map-marks">${marks.join("")}</g><g class="map-labels">${labels.join("")}</g>${region}`;
 }
 
-function markShape(mark: Mark, x: number, y: number, id: string): string {
-  switch (mark) {
-    case "dot":
-      return `<circle class="map-mark map-mark-dot" data-location-id="${id}" cx="${px(x)}" cy="${px(y)}" r="3.5" fill="${INK}" />`;
-    case "pin":
-      return `<path class="map-mark map-mark-pin" data-location-id="${id}" fill="${INK}" d="${pinPath(x, y)}" />`;
-    default: {
-      const unknown: never = mark;
-      throw new Error(`Unknown mark: ${String(unknown)}`);
+function regionMarkup(doc: MapDocument, layout: Layout, geography: Geography): string {
+  const name = doc.regionName?.replace(/\s+/g, " ").trim();
+  if (!name) return "";
+  const placed = regionPoint(doc, layout, geography);
+  if (!placed) return "";
+  const text = escapeXml(name.toUpperCase());
+  return `<text class="map-region" x="${px(placed[0])}" y="${px(placed[1])}" text-anchor="middle" dominant-baseline="middle" font-family="${REGION_FONT}" font-size="11" letter-spacing="0.28em" fill="${REGION}">${text}</text>`;
+}
+
+function regionPoint(
+  doc: MapDocument,
+  layout: Layout,
+  geography: Geography,
+): [number, number] | null {
+  if (Number.isFinite(doc.regionLat) && Number.isFinite(doc.regionLng)) {
+    return finitePoint(layout.projection([doc.regionLng as number, doc.regionLat as number]));
+  }
+  const occupied = usableLocations(doc)
+    .map((location) => finitePoint(layout.projection([location.lng, location.lat])))
+    .filter((point): point is [number, number] => point !== null);
+  let best: { point: [number, number]; score: number } | null = null;
+  for (let row = 1; row <= 6; row++) {
+    for (let col = 1; col <= 8; col++) {
+      const x = (layout.width * col) / 9;
+      const y = (layout.height * row) / 7;
+      const inverted = layout.projection.invert?.([x, y]);
+      if (!inverted) continue;
+      if (!onLand(inverted[0], inverted[1], layout, geography)) continue;
+      const nearest = occupied.reduce(
+        (min, point) => Math.min(min, Math.hypot(point[0] - x, point[1] - y)),
+        Infinity,
+      );
+      if (nearest < 48) continue;
+      const score = nearest + x * 0.15 + y * 0.05;
+      if (!best || score > best.score) best = { point: [x, y], score };
     }
   }
+  return best?.point ?? [layout.width * 0.72, layout.height * 0.7];
 }
 
-function pinPath(x: number, y: number): string {
-  const radius = 4.6;
-  const cy = y - 13;
-  return [
-    `M${px(x)} ${px(y)}`,
-    `C${px(x - 1.7)} ${px(y - 6.4)} ${px(x - radius)} ${px(cy + 1.2)} ${px(x - radius)} ${px(cy)}`,
-    `A${px(radius)} ${px(radius)} 0 1 1 ${px(x + radius)} ${px(cy)}`,
-    `C${px(x + radius)} ${px(cy + 1.2)} ${px(x + 1.7)} ${px(y - 6.4)} ${px(x)} ${px(y)}`,
-    "Z",
-  ].join("");
+function onLand(lng: number, lat: number, layout: Layout, geography: Geography): boolean {
+  if (layout.country) return geoContains(layout.country, [lng, lat]);
+  for (const item of indexFeatures(geography.land)) {
+    if (containsPoint(item, lng, lat)) return true;
+  }
+  return false;
 }
 
 function placeLabel(
@@ -412,7 +516,6 @@ function placeLabel(
   x: number,
   y: number,
 ): { x: number; y: number; textAnchor: "start" | "middle" | "end"; baseline: "middle" | "auto" | "hanging" } {
-  const head = location.mark === "pin" ? 13 : 0;
   let tx = x;
   let ty = y;
   let textAnchor: "start" | "middle" | "end" = "middle";
@@ -420,23 +523,21 @@ function placeLabel(
   switch (location.labelAnchor) {
     case "e":
       tx = x + LABEL_GAP;
-      ty = y - head;
       textAnchor = "start";
       baseline = "middle";
       break;
     case "w":
       tx = x - LABEL_GAP;
-      ty = y - head;
       textAnchor = "end";
       baseline = "middle";
       break;
     case "n":
-      ty = y - head - LABEL_GAP;
+      ty = y - LABEL_GAP;
       textAnchor = "middle";
       baseline = "auto";
       break;
     case "s":
-      ty = y + (location.mark === "pin" ? 5 : LABEL_GAP);
+      ty = y + LABEL_GAP;
       textAnchor = "middle";
       baseline = "hanging";
       break;
@@ -487,3 +588,5 @@ function escapeXml(value: string): string {
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;");
 }
+
+export type { FrameKind };

@@ -1,5 +1,7 @@
 export type ProjectionKind = "mercator" | "equirectangular";
 
+export type FrameKind = "places" | "country";
+
 export type Mark = "dot" | "pin";
 
 export type LabelAnchor = "n" | "e" | "s" | "w";
@@ -28,6 +30,11 @@ export type MapDocument = {
   projection: ProjectionKind;
   padding: number;
   minSpan: number;
+  crop: number;
+  frame: FrameKind;
+  regionName?: string;
+  regionLat?: number;
+  regionLng?: number;
   showLand: boolean;
   showLakes: boolean;
   locations: Location[];
@@ -58,6 +65,7 @@ export type FeatureCollection = {
 export type Geography = {
   land: FeatureCollection;
   lakes: FeatureCollection;
+  countries: FeatureCollection;
 };
 
 export type PlaceDraft = {

@@ -55,14 +55,29 @@
             Minimum span
             <input id="map-min-span" type="number" min="0.05" max="60" step="0.01" />
           </label>
+          <label class="map-field">
+            Crop
+            <input id="map-crop" type="number" min="0" max="0.45" step="0.01" />
+          </label>
+          <label class="map-field">
+            Frame
+            <select id="map-frame">
+              <option value="places">Places</option>
+              <option value="country">Country</option>
+            </select>
+          </label>
+          <label class="map-field map-field-wide">
+            Region name
+            <input id="region-name" type="text" autocomplete="off" placeholder="NICARAGUA" />
+          </label>
           <div class="map-checks">
             <label><input id="show-land" type="checkbox" /> Land</label>
             <label><input id="show-lakes" type="checkbox" /> Lakes</label>
           </div>
         </div>
         <p class="map-hint">
-          Padding is a fraction of the place span. Minimum span is in degrees, so one pin does
-          not zoom to a rooftop.
+          Padding is a fraction of the place span. Minimum span is in degrees. Crop lets the
+          land run past the edges. Country frame fits the country that holds the places.
         </p>
       </fieldset>
 
@@ -117,8 +132,8 @@
       </div>
 
       <p class="map-hint">
-        Click the preview to drop a place. Pick a dot or a pin, the label side, and a pixel
-        nudge when names sit on top of each other.
+        Click the preview to drop a place. Pick the label side and a pixel nudge when names
+        sit on top of each other.
       </p>
       <div id="map-preview" class="map-preview"></div>
 

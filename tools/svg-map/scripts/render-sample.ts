@@ -25,6 +25,7 @@ function loadCollection(name: string): FeatureCollection {
 const geography: Geography = {
   land: loadCollection("land.geojson"),
   lakes: loadCollection("lakes.geojson"),
+  countries: loadCollection("countries.geojson"),
 };
 
 const failures: string[] = [];
@@ -41,28 +42,32 @@ const landPaths = pathsWithClass(svg, "map-land");
 const dots = svg.match(/class="map-mark map-mark-dot"/g) ?? [];
 const pins = svg.match(/class="map-mark map-mark-pin"/g) ?? [];
 
-check("viewBox is 1080 by 420", svg.includes('viewBox="0 0 1080 420"'));
+check("viewBox is 1080 by 720", svg.includes('viewBox="0 0 1080 720"'));
 check("land path is present", landPaths.length >= 1 && landPaths[0].length > 200);
-check("three dots", dots.length === 3);
-check("one pin", pins.length === 1);
+check("four dots", dots.length === 4);
+check("no pin", pins.length === 0);
+check("region name", svg.includes(">GRAND CAYMAN<"));
+check("italic place labels", svg.includes('font-style="italic"'));
+check("white ground", svg.includes('fill="#ffffff"'));
+check("no shore stroke", !svg.includes("stroke="));
 for (const name of ["George Town", "Seven Mile Beach", "Rum Point", "Stingray City"]) {
   check(`label ${name}`, svg.includes(`>${name}<`));
 }
 check("no tile image", !svg.includes("<image"));
 check("journal slug is stored as a string attribute", svg.includes('data-journal-slug="sample/grand-cayman"'));
 
-const projected = projectMapPoint(sample, -81.378, 19.296);
-const inverted = projected ? invertMapPoint(sample, projected[0], projected[1]) : null;
+const projected = projectMapPoint(sample, -81.380778, 19.295355, geography);
+const inverted = projected ? invertMapPoint(sample, projected[0], projected[1], geography) : null;
 check(
   "project and invert agree",
   inverted !== null &&
     projected !== null &&
-    Math.abs(inverted[0] + 81.378) < 0.02 &&
-    Math.abs(inverted[1] - 19.296) < 0.02 &&
+    Math.abs(inverted[0] + 81.380778) < 0.02 &&
+    Math.abs(inverted[1] - 19.295355) < 0.02 &&
     projected[0] > 0 &&
     projected[0] < 1080 &&
     projected[1] > 0 &&
-    projected[1] < 420,
+    projected[1] < 720,
 );
 
 const lines = parsePlaceLines("George Town, Cayman, 19.2, -81.3\nnope\nRum Point, 19.36, -81.282\n");
@@ -102,6 +107,8 @@ const lakesDoc: MapDocument = {
   projection: "mercator",
   padding: 0.12,
   minSpan: 1,
+  crop: 0.04,
+  frame: "places",
   showLand: true,
   showLakes: true,
   locations: [

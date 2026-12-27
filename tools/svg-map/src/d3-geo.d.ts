@@ -10,6 +10,10 @@ declare module "d3-geo" {
     ): this;
     clipExtent(extent: [[number, number], [number, number]] | null): this;
     rotate(rotation: [number, number] | [number, number, number]): this;
+    scale(): number;
+    scale(scale: number): this;
+    translate(): [number, number];
+    translate(translate: [number, number]): this;
   }
 
   export interface GeoPath {
@@ -23,4 +27,5 @@ declare module "d3-geo" {
   export function geoBounds(
     object: GeoJSONLike,
   ): [[number, number], [number, number]];
+  export function geoContains(object: GeoJSONLike, point: [number, number]): boolean;
 }

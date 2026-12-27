@@ -1,9 +1,10 @@
 # Natural Earth terms
 
-`land.geojson` and `lakes.geojson` are derived from Natural Earth 1:10,000,000 physical vectors:
+`land.geojson`, `lakes.geojson`, and `countries.geojson` are derived from Natural Earth 1:10,000,000 vectors:
 
 - `ne_10m_land`, version 5.1.1
 - `ne_10m_lakes`, version 5.0.0
+- `ne_10m_admin_0_countries`, version 5.1.1
 
 Source: [naturalearthdata.com](https://www.naturalearthdata.com/).
 
@@ -17,5 +18,7 @@ These copies were simplified once for this tool:
 - A polygon whose longer side is under 1.5°, or that has fewer than 120 points, is kept at 0.0001° precision. That preserves small islands such as Grand Cayman.
 - Larger polygons were simplified with the Douglas–Peucker algorithm at 0.012° and rounded to 0.001°.
 - Rings that cross the antimeridian were left unchanged.
+
+Country outlines use the same simplification. The renderer draws the country that holds the places, so a coast and a border both read as the edge of the gray shape.
 
 No other geography is included. There are no tiles and no place-name layers.

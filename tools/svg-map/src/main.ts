@@ -1,6 +1,7 @@
 import sampleDocument from "../maps/grand-cayman.json";
 import landRaw from "../data/land.geojson?raw";
 import lakesRaw from "../data/lakes.geojson?raw";
+import countriesRaw from "../data/countries.geojson?raw";
 import { createDocument, normalizeDocument, serializeDocument, slugify, uniqueId } from "./document";
 import { parseGeoJsonPoints, parsePlaceLines } from "./parse";
 import { frameLatitudeSpan, invertMapPoint, projectMapPoint, renderMap } from "./render";
@@ -10,6 +11,7 @@ import type { FeatureCollection, Geography, LabelAnchor, MapDocument, PlaceDraft
 const geography: Geography = {
   land: loadCollection(landRaw),
   lakes: loadCollection(lakesRaw),
+  countries: loadCollection(countriesRaw),
 };
 
 let doc: MapDocument = createDocument();
@@ -22,6 +24,9 @@ const heightInput = requiredInput("map-height");
 const projectionInput = requiredSelect("map-projection");
 const paddingInput = requiredInput("map-padding");
 const minSpanInput = requiredInput("map-min-span");
+const cropInput = requiredInput("map-crop");
+const frameInput = requiredSelect("map-frame");
+const regionInput = requiredInput("region-name");
 const showLandInput = requiredCheckbox("show-land");
 const showLakesInput = requiredCheckbox("show-lakes");
 const linesInput = requiredTextArea("paste-lines");
@@ -103,6 +108,21 @@ bindNumber(paddingInput, (value) => {
 });
 bindNumber(minSpanInput, (value) => {
   doc.minSpan = value;
+});
+bindNumber(cropInput, (value) => {
+  doc.crop = value;
+});
+
+frameInput.addEventListener("change", () => {
+  doc.frame = frameInput.value === "country" ? "country" : "places";
+  renderPreview();
+});
+
+regionInput.addEventListener("input", () => {
+  const name = regionInput.value.trim();
+  if (name) doc.regionName = name;
+  else delete doc.regionName;
+  renderPreview();
 });
 
 projectionInput.addEventListener("change", () => {
@@ -200,15 +220,7 @@ function createRow(location: MapDocument["locations"][number]): HTMLElement {
     textControl("location-name", location.name, "Place name"),
     numberControl("location-lat", location.lat, "Latitude", "0.000001"),
     numberControl("location-lng", location.lng, "Longitude", "0.000001"),
-    choiceControl(
-      "location-mark",
-      "Mark",
-      [
-        ["dot", "Dot"],
-        ["pin", "Pin"],
-      ],
-      location.mark,
-    ),
+    choiceControl("location-mark", "Mark", [["dot", "Dot"]], "dot"),
     choiceControl(
       "location-anchor",
       "Label side",
@@ -241,8 +253,7 @@ function readRow(row: HTMLElement): void {
   const lng = numberControlValue(row, ".location-lng");
   if (lat !== null && lat >= -90 && lat <= 90) location.lat = lat;
   if (lng !== null && lng >= -180 && lng <= 180) location.lng = lng;
-  const mark = controlValue(row, ".location-mark");
-  if (mark === "dot" || mark === "pin") location.mark = mark;
+  location.mark = "dot";
   const anchor = controlValue(row, ".location-anchor");
   if (isAnchor(anchor)) location.labelAnchor = anchor;
   const x = numberControlValue(row, ".location-nudge-x") ?? 0;
@@ -286,7 +297,7 @@ function onPreviewClick(event: MouseEvent): void {
     markSelected(nearest);
     return;
   }
-  const inverted = invertMapPoint(doc, point.x, point.y);
+  const inverted = invertMapPoint(doc, point.x, point.y, geography);
   if (!inverted) {
     setStatus("Add a place from coordinates, then click the map to drop more.");
     return;
@@ -298,7 +309,7 @@ function onPreviewClick(event: MouseEvent): void {
 function nearestLocation(x: number, y: number): string | null {
   let best: { id: string; distance: number } | null = null;
   for (const location of doc.locations) {
-    const point = projectMapPoint(doc, location.lng, location.lat);
+    const point = projectMapPoint(doc, location.lng, location.lat, geography);
     if (!point) continue;
     const distance = Math.hypot(point[0] - x, point[1] - y);
     if (distance <= 14 && (!best || distance < best.distance)) {
@@ -326,6 +337,9 @@ function writeSettings(): void {
   projectionInput.value = doc.projection;
   paddingInput.value = String(doc.padding);
   minSpanInput.value = String(doc.minSpan);
+  cropInput.value = String(doc.crop);
+  frameInput.value = doc.frame;
+  regionInput.value = doc.regionName ?? "";
   showLandInput.checked = doc.showLand;
   showLakesInput.checked = doc.showLakes;
 }

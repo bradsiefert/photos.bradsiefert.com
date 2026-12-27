@@ -1,4 +1,5 @@
 import type {
+  FrameKind,
   LabelAnchor,
   Location,
   MapDocument,
@@ -32,8 +33,10 @@ export function createDocument(): MapDocument {
     width: 1080,
     height: 420,
     projection: "mercator",
-    padding: 0.28,
-    minSpan: 0.35,
+    padding: 0.08,
+    minSpan: 0.12,
+    crop: 0.1,
+    frame: "places",
     showLand: true,
     showLakes: true,
     locations: [],
@@ -42,6 +45,11 @@ export function createDocument(): MapDocument {
 
 export function serializeDocument(doc: MapDocument): string {
   const journalSlug = doc.journalSlug?.trim();
+  const regionName = doc.regionName?.trim();
+  const regionPlaced =
+    regionName &&
+    Number.isFinite(doc.regionLat) &&
+    Number.isFinite(doc.regionLng);
   return JSON.stringify(
     {
       id: slugify(doc.title) || "map",
@@ -52,6 +60,10 @@ export function serializeDocument(doc: MapDocument): string {
       projection: doc.projection,
       padding: doc.padding,
       minSpan: doc.minSpan,
+      crop: doc.crop,
+      frame: doc.frame,
+      ...(regionName ? { regionName } : {}),
+      ...(regionPlaced ? { regionLat: doc.regionLat, regionLng: doc.regionLng } : {}),
       showLand: doc.showLand,
       showLakes: doc.showLakes,
       locations: doc.locations.map((location) => {
@@ -79,6 +91,9 @@ export function normalizeDocument(value: unknown): MapDocument {
   const record = value as Record<string, unknown>;
   const title = stringOr(record.title, fallback.title);
   const journalSlug = stringOr(record.journalSlug, "").trim();
+  const regionName = stringOr(record.regionName, "").trim();
+  const regionLat = numberOr(record.regionLat, Number.NaN);
+  const regionLng = numberOr(record.regionLng, Number.NaN);
   const locations = Array.isArray(record.locations)
     ? record.locations.flatMap((item) => normalizeLocation(item))
     : [];
@@ -97,6 +112,12 @@ export function normalizeDocument(value: unknown): MapDocument {
     projection: projectionOr(record.projection),
     padding: numberOr(record.padding, fallback.padding),
     minSpan: numberOr(record.minSpan, fallback.minSpan),
+    crop: numberOr(record.crop, fallback.crop),
+    frame: frameOr(record.frame),
+    ...(regionName ? { regionName } : {}),
+    ...(regionName && Number.isFinite(regionLat) && Number.isFinite(regionLng)
+      ? { regionLat, regionLng }
+      : {}),
     showLand: record.showLand !== false,
     showLakes: record.showLakes !== false,
     locations: uniqueLocations,
@@ -135,6 +156,10 @@ function nudgeOf(value: unknown): { nudge?: Nudge } {
 
 function projectionOr(value: unknown): ProjectionKind {
   return value === "equirectangular" ? "equirectangular" : "mercator";
+}
+
+function frameOr(value: unknown): FrameKind {
+  return value === "country" ? "country" : "places";
 }
 
 function markOr(value: unknown): Mark {
