@@ -104,6 +104,7 @@ export type Geography = {
   shoreLand?: FeatureCollection | null;
   park?: FeatureCollection | null;
   locator?: FeatureCollection | null;
+  roads?: FeatureCollection | null;
 };
 
 export type PlaceDraft = {

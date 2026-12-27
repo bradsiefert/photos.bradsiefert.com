@@ -1,6 +1,6 @@
 # SVG map
 
-A local tool that draws a flat locator: a cropped land or country shape, lakes, and the places you add. US frames also get thin contour lines from USGS 3DEP elevation, and a more detailed shoreline from USGS hydrography. It writes one SVG file.
+A local tool that draws a flat locator: a cropped land or country shape, lakes, and the places you add. US frames also get thin contour lines from USGS 3DEP elevation, and a more detailed shoreline from USGS hydrography. Journey drive legs follow Census TIGER roads when a land route exists, and otherwise keep a simple curve. It writes one SVG file.
 
 The photography site does not run this app and does not read this folder. Download the SVG and add that file to a journal page when you want the map on the site.
 

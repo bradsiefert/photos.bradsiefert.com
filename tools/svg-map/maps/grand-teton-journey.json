@@ -62,7 +62,7 @@
       "lat": 43.90478,
       "lng": -110.640859,
       "mark": "dot",
-      "labelAnchor": "w",
+      "labelAnchor": "e",
       "role": "stop",
       "leg": "drive"
     },

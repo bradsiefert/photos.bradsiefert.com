@@ -9,6 +9,7 @@ import { createDocument, normalizeDocument, serializeDocument, slugify, uniqueId
 import { parseGeoJsonPoints, parsePlaceLines } from "./parse";
 import { renderJourney } from "./journey";
 import { frameLatitudeSpan, invertMapPoint, projectMapPoint, renderMap, visibleBounds } from "./render";
+import { loadRoads } from "./roads";
 import { loadDetailedShore } from "./shore";
 import { frameInUnitedStates, loadTerrainContours } from "./terrain";
 import "./style.css";
@@ -423,6 +424,7 @@ async function refreshTerrain(): Promise<void> {
   const key = `${bounds.map((value) => value.toFixed(4)).join(",")}|${doc.width}x${doc.height}|${doc.projection}|${doc.showTerrain ? "contours" : "shore"}`;
   if (key === terrainKey && (geography.water || geography.terrain)) return;
   const shore = await loadDetailedShore(bounds[0], bounds[1], bounds[2], bounds[3]);
+  const roads = doc.composition === "journey" ? await loadRoads(bounds[0], bounds[1], bounds[2], bounds[3]) : null;
   const contours = doc.showTerrain
     ? await loadTerrainContours(
         bounds[0],
@@ -437,6 +439,7 @@ async function refreshTerrain(): Promise<void> {
   geography.water = shore?.water ?? null;
   geography.shoreLand = shore?.land ?? null;
   geography.terrain = contours;
+  geography.roads = roads;
   terrainKey = shore || contours ? key : "";
   paintPreview();
 }

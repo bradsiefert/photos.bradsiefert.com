@@ -116,8 +116,10 @@ const tetonGeography: Geography = {
   park: loadCollection("grand-teton-boundary.geojson"),
 };
 const tetonSvg = renderMap(teton, tetonGeography);
-check("journey sample is marked as a sample route", tetonSvg.includes("Sample order"));
+check("journey artwork omits the sample-order note", !tetonSvg.includes("Sample order"));
+check("journey json keeps the sample-order note", (teton.routeNote ?? "").includes("Sample order"));
 check("journey route joins the stops", tetonSvg.includes('class="journey-route"'));
+check("journey falls back to a curve when roads are absent", tetonSvg.includes('data-route="curve"'));
 check("journey numbers the first stop", tetonSvg.includes(">1</text>"));
 check("journey keeps the summit as a landmark", tetonSvg.includes('class="journey-landmark"'));
 check("journey draws the skyline badge", tetonSvg.includes('data-badge="teton-skyline"'));
