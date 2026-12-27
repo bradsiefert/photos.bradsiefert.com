@@ -8,6 +8,7 @@ import {
   projectMapPoint,
   renderMap,
 } from "../src/render.ts";
+import { elevationGridFromTiff, gridCoordinate, sampleGridElevation } from "../src/terrain.ts";
 import type { FeatureCollection, Geography, MapDocument } from "../src/types.ts";
 
 const root = resolve(import.meta.dirname, "..");
@@ -99,6 +100,31 @@ const wide: MapDocument = {
 const span = frameLatitudeSpan(wide);
 check("wide latitude span is flagged by the threshold", span !== null && span > 20);
 
+const georef = elevationGridFromTiff(catalinaGeorefFixture());
+const corner = georef ? gridCoordinate(georef, 0, 0) : null;
+const sampled = georef ? sampleGridElevation(georef, -118.495, 33.495) : null;
+check("catalina contours use the GeoTIFF extent", corner !== null && Math.abs(corner[0] + 118.495) < 1e-9 && Math.abs(corner[1] - 33.495) < 1e-9);
+check("request bbox is not the contour transform", georef !== null && Math.abs(georef.north - 33.42) > 0.05);
+check("georeferenced sample reads the marked cell", sampled !== null && Math.abs(sampled - 42) < 0.01);
+
+const teton = normalizeDocument(
+  JSON.parse(readFileSync(resolve(root, "maps", "grand-teton-journey.json"), "utf8")),
+);
+const tetonGeography: Geography = {
+  ...geography,
+  locator: loadCollection("us-locator.geojson"),
+  park: loadCollection("grand-teton-boundary.geojson"),
+};
+const tetonSvg = renderMap(teton, tetonGeography);
+check("journey sample is marked as a sample route", tetonSvg.includes("Sample order"));
+check("journey route joins the stops", tetonSvg.includes('class="journey-route"'));
+check("journey numbers the first stop", tetonSvg.includes(">1</text>"));
+check("journey keeps the summit as a landmark", tetonSvg.includes('class="journey-landmark"'));
+check("journey draws the skyline badge", tetonSvg.includes('data-badge="teton-skyline"'));
+check("journey card shows the journal dates", tetonSvg.includes("May 18-21 2025"));
+const tetonDark = renderMap({ ...teton, theme: "dark" }, tetonGeography);
+check("dark journey uses the dark ground", tetonDark.includes("#161616"));
+
 const lakesDoc: MapDocument = {
   id: "lake-michigan",
   title: "Lake Michigan",
@@ -139,6 +165,53 @@ console.log(
 console.log(labels.join("\n"));
 console.log(`lakes: ${pathsWithClass(lakeSvg, "map-lake").length} shapes`);
 console.log(`wrote ${outPath}`);
+
+function catalinaGeorefFixture(): ArrayBuffer {
+  const width = 4;
+  const height = 4;
+  const values = new Float32Array(width * height);
+  values[0] = 42;
+  values[1] = 42;
+  values[width] = 42;
+  values[width + 1] = 42;
+  const pixelBytes = values.byteLength;
+  const scaleOffset = 8 + 2 + 12 * 10 + 4;
+  const tieOffset = scaleOffset + 24;
+  const pixelOffset = tieOffset + 48;
+  const bytes = new ArrayBuffer(pixelOffset + pixelBytes);
+  const view = new DataView(bytes);
+  view.setUint16(0, 0x4949, true);
+  view.setUint16(2, 42, true);
+  view.setUint32(4, 8, true);
+  view.setUint16(8, 10, true);
+  const entries: Array<[number, number, number, number]> = [
+    [256, 3, 1, width],
+    [257, 3, 1, height],
+    [258, 3, 1, 32],
+    [259, 3, 1, 1],
+    [273, 4, 1, pixelOffset],
+    [277, 3, 1, 1],
+    [278, 3, 1, height],
+    [339, 3, 1, 3],
+    [33550, 12, 3, scaleOffset],
+    [33922, 12, 6, tieOffset],
+  ];
+  entries.forEach((entry, index) => {
+    const at = 10 + index * 12;
+    view.setUint16(at, entry[0], true);
+    view.setUint16(at + 2, entry[1], true);
+    view.setUint32(at + 4, entry[2], true);
+    if (entry[1] === 3) view.setUint16(at + 8, entry[3], true);
+    else view.setUint32(at + 8, entry[3], true);
+  });
+  view.setFloat64(scaleOffset, 0.01, true);
+  view.setFloat64(scaleOffset + 8, 0.01, true);
+  view.setFloat64(scaleOffset + 16, 0, true);
+  const tie = [0, 0, 0, -118.5, 33.5, 0];
+  tie.forEach((value, index) => view.setFloat64(tieOffset + index * 8, value, true));
+  values.forEach((value, index) => view.setFloat32(pixelOffset + index * 4, value, true));
+  return bytes;
+}
 
 function pathsWithClass(source: string, className: string): string[] {
   const found: string[] = [];

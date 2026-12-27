@@ -1,5 +1,11 @@
 import { geoBounds, geoContains, geoEquirectangular, geoMercator, geoPath } from "d3-geo";
 import type { GeoPath, GeoProjection } from "d3-geo";
+import {
+  journeyInvert,
+  journeyProject,
+  journeyVisibleBounds,
+  renderJourney,
+} from "./journey";
 import { contourPath } from "./terrain";
 import type {
   Feature,
@@ -51,6 +57,7 @@ type IndexedFeature = {
 const bboxIndex = new WeakMap<FeatureCollection, IndexedFeature[]>();
 
 export function renderMap(doc: MapDocument, geography: Geography): string {
+  if (doc.composition === "journey") return renderJourney(doc, geography, doc.theme);
   const width = clamp(doc.width, 64, 4096, 1080);
   const height = clamp(doc.height, 64, 4096, 420);
   const layout = layoutMap(doc, geography);
@@ -100,8 +107,12 @@ export function renderMap(doc: MapDocument, geography: Geography): string {
 .map-contour-index { fill: none; stroke: ${CONTOUR_INDEX}; stroke-width: 1.05; }
 .map-lake { fill: ${GROUND}; }
 .map-mark-dot { fill: ${DOT}; }
-.map-label { font-family: ${PLACE_FONT}; font-style: italic; font-size: 15px; fill: ${LABEL}; paint-order: stroke fill; stroke: ${LAND}; stroke-width: 3.2px; stroke-linejoin: round; }
-.map-region { font-family: ${REGION_FONT}; font-size: 11px; letter-spacing: 0.28em; fill: ${REGION}; paint-order: stroke fill; stroke: ${LAND}; stroke-width: 3px; stroke-linejoin: round; }
+.map-label { font-family: ${PLACE_FONT}; font-style: italic; font-size: 15px; fill: ${LABEL}; paint-order: stroke fill; stroke-width: 3.2px; stroke-linejoin: round; }
+.map-label-land { stroke: ${LAND}; }
+.map-label-water { stroke: ${GROUND}; }
+.map-region { font-family: ${REGION_FONT}; font-size: 11px; letter-spacing: 0.28em; fill: ${REGION}; paint-order: stroke fill; stroke-width: 3px; stroke-linejoin: round; }
+.map-region-land { stroke: ${LAND}; }
+.map-region-water { stroke: ${GROUND}; }
 </style>
 <defs>
 <clipPath id="map-frame"><rect width="${px(width)}" height="${px(height)}" /></clipPath>
@@ -118,6 +129,7 @@ export function visibleBounds(
   doc: MapDocument,
   geography: Geography,
 ): [west: number, south: number, east: number, north: number] | null {
+  if (doc.composition === "journey") return journeyVisibleBounds(doc);
   const layout = layoutMap(doc, geography);
   if (!layout || typeof layout.projection.invert !== "function") return null;
   const corners: Array<[number, number]> = [
@@ -172,6 +184,7 @@ export function projectMapPoint(
   lat: number,
   geography?: Geography,
 ): [number, number] | null {
+  if (doc.composition === "journey") return journeyProject(doc, lng, lat);
   const layout = layoutMap(doc, geography ?? emptyGeography());
   if (!layout) return null;
   return finitePoint(layout.projection([lng, lat]));
@@ -191,6 +204,7 @@ export function createMapInvert(
   doc: MapDocument,
   geography: Geography,
 ): ((x: number, y: number) => [number, number] | null) | null {
+  if (doc.composition === "journey") return (x, y) => journeyInvert(doc, x, y);
   const layout = layoutMap(doc, geography);
   if (!layout || typeof layout.projection.invert !== "function") return null;
   const projection = layout.projection;
@@ -567,9 +581,11 @@ function markMarkup(doc: MapDocument, layout: Layout, geography: Geography): str
     );
     const label = location.name.replace(/\s+/g, " ").trim();
     if (!label) continue;
-    const placed = placeLabel(location, x, y);
+    const placed = placeLabelOnLand(location, x, y, layout, geography, label);
+    const haloPoint = labelHaloPoint(placed, label);
+    const halo = labelHaloClass(haloPoint[0], haloPoint[1], layout, geography, "map-label");
     labels.push(
-      `<text class="map-label" data-location-id="${id}" x="${px(placed.x)}" y="${px(placed.y)}" text-anchor="${placed.textAnchor}" dominant-baseline="${placed.baseline}" font-family="${PLACE_FONT}" font-style="italic" font-size="15" fill="${LABEL}">${escapeXml(label)}</text>`,
+      `<text class="map-label ${halo}" data-location-id="${id}" x="${px(placed.x)}" y="${px(placed.y)}" text-anchor="${placed.textAnchor}" dominant-baseline="${placed.baseline}" font-family="${PLACE_FONT}" font-style="italic" font-size="15" fill="${LABEL}">${escapeXml(label)}</text>`,
     );
   }
   const region = regionMarkup(doc, layout, geography);
@@ -582,7 +598,8 @@ function regionMarkup(doc: MapDocument, layout: Layout, geography: Geography): s
   const placed = regionPoint(doc, layout, geography);
   if (!placed) return "";
   const text = escapeXml(name.toUpperCase());
-  return `<text class="map-region" x="${px(placed[0])}" y="${px(placed[1])}" text-anchor="middle" dominant-baseline="middle" font-family="${REGION_FONT}" font-size="11" letter-spacing="0.28em" fill="${REGION}">${text}</text>`;
+  const halo = labelHaloClass(placed[0], placed[1], layout, geography, "map-region");
+  return `<text class="map-region ${halo}" x="${px(placed[0])}" y="${px(placed[1])}" text-anchor="middle" dominant-baseline="middle" font-family="${REGION_FONT}" font-size="11" letter-spacing="0.28em" fill="${REGION}">${text}</text>`;
 }
 
 function regionPoint(
@@ -617,11 +634,70 @@ function regionPoint(
 }
 
 function onLand(lng: number, lat: number, layout: Layout, geography: Geography): boolean {
+  if (inWater(lng, lat, geography)) return false;
+  if (geography.shoreLand) {
+    for (const item of indexFeatures(geography.shoreLand)) {
+      if (containsPoint(item, lng, lat)) return true;
+    }
+  }
   if (layout.country) return geoContains(layout.country, [lng, lat]);
   for (const item of indexFeatures(geography.land)) {
     if (containsPoint(item, lng, lat)) return true;
   }
   return false;
+}
+
+function inWater(lng: number, lat: number, geography: Geography): boolean {
+  const collections = [geography.water, geography.lakes];
+  for (const collection of collections) {
+    if (!collection) continue;
+    for (const item of indexFeatures(collection)) {
+      if (containsPoint(item, lng, lat)) return true;
+    }
+  }
+  return false;
+}
+
+function labelHaloClass(
+  x: number,
+  y: number,
+  layout: Layout,
+  geography: Geography,
+  prefix: "map-label" | "map-region",
+): string {
+  const inverted = layout.projection.invert?.([x, y]);
+  if (!inverted) return `${prefix}-land`;
+  return onLand(inverted[0], inverted[1], layout, geography) ? `${prefix}-land` : `${prefix}-water`;
+}
+
+function placeLabelOnLand(
+  location: Location,
+  x: number,
+  y: number,
+  layout: Layout,
+  geography: Geography,
+  label: string,
+): { x: number; y: number; textAnchor: "start" | "middle" | "end"; baseline: "middle" | "auto" | "hanging" } {
+  const sides: Array<Location["labelAnchor"]> = [location.labelAnchor, "e", "w", "s", "n"];
+  let fallback = placeLabel(location, x, y);
+  for (const side of sides) {
+    const placed = placeLabel({ ...location, labelAnchor: side }, x, y);
+    const haloPoint = labelHaloPoint(placed, label);
+    const inverted = layout.projection.invert?.(haloPoint);
+    if (inverted && onLand(inverted[0], inverted[1], layout, geography)) return placed;
+    if (side === location.labelAnchor) fallback = placed;
+  }
+  return fallback;
+}
+
+function labelHaloPoint(
+  placed: { x: number; y: number; textAnchor: "start" | "middle" | "end" },
+  label: string,
+): [number, number] {
+  const width = Math.max(8, label.length * 7.1);
+  if (placed.textAnchor === "start") return [placed.x + width / 2, placed.y];
+  if (placed.textAnchor === "end") return [placed.x - width / 2, placed.y];
+  return [placed.x, placed.y];
 }
 
 function placeLabel(

@@ -1,11 +1,15 @@
 import type {
+  CompositionKind,
   FrameKind,
   LabelAnchor,
   Location,
   MapDocument,
   Mark,
+  Metric,
   Nudge,
+  PlaceRole,
   ProjectionKind,
+  ThemeKind,
 } from "./types";
 
 export function slugify(value: string): string {
@@ -37,6 +41,10 @@ export function createDocument(): MapDocument {
     minSpan: 0.12,
     crop: 0.1,
     frame: "places",
+    composition: "locator",
+    theme: "light",
+    showRoute: true,
+    metrics: [],
     showLand: true,
     showLakes: true,
     showTerrain: true,
@@ -63,6 +71,14 @@ export function serializeDocument(doc: MapDocument): string {
       minSpan: doc.minSpan,
       crop: doc.crop,
       frame: doc.frame,
+      composition: doc.composition,
+      theme: doc.theme,
+      showRoute: doc.showRoute,
+      ...(doc.routeNote ? { routeNote: doc.routeNote } : {}),
+      ...(doc.badge ? { badge: doc.badge } : {}),
+      ...(doc.boundary ? { boundary: doc.boundary } : {}),
+      ...(doc.locatorRegion ? { locatorRegion: doc.locatorRegion } : {}),
+      metrics: doc.metrics,
       ...(regionName ? { regionName } : {}),
       ...(regionPlaced ? { regionLat: doc.regionLat, regionLng: doc.regionLng } : {}),
       showLand: doc.showLand,
@@ -78,6 +94,8 @@ export function serializeDocument(doc: MapDocument): string {
           lng: roundDegree(location.lng),
           mark: location.mark,
           labelAnchor: location.labelAnchor,
+          role: location.role,
+          ...(location.leg ? { leg: location.leg } : {}),
           ...(hasNudge ? { nudge: { x: nudge.x, y: nudge.y } } : {}),
         };
       }),
@@ -116,6 +134,16 @@ export function normalizeDocument(value: unknown): MapDocument {
     minSpan: numberOr(record.minSpan, fallback.minSpan),
     crop: numberOr(record.crop, fallback.crop),
     frame: frameOr(record.frame),
+    composition: compositionOr(record.composition),
+    theme: themeOr(record.theme),
+    showRoute: record.showRoute !== false,
+    ...(stringOr(record.routeNote, "").trim() ? { routeNote: stringOr(record.routeNote, "").trim() } : {}),
+    ...(stringOr(record.badge, "").trim() ? { badge: stringOr(record.badge, "").trim() } : {}),
+    ...(stringOr(record.boundary, "").trim() ? { boundary: stringOr(record.boundary, "").trim() } : {}),
+    ...(stringOr(record.locatorRegion, "").trim()
+      ? { locatorRegion: stringOr(record.locatorRegion, "").trim() }
+      : {}),
+    metrics: metricsOf(record.metrics),
     ...(regionName ? { regionName } : {}),
     ...(regionName && Number.isFinite(regionLat) && Number.isFinite(regionLng)
       ? { regionLat, regionLng }
@@ -143,6 +171,8 @@ function normalizeLocation(value: unknown): Location[] {
       lng,
       mark: markOr(record.mark),
       labelAnchor: anchorOr(record.labelAnchor),
+      role: roleOr(record.role),
+      ...(stringOr(record.leg, "").trim() ? { leg: stringOr(record.leg, "").trim() } : {}),
       ...nudgeOf(record.nudge),
     },
   ];
@@ -163,6 +193,31 @@ function projectionOr(value: unknown): ProjectionKind {
 
 function frameOr(value: unknown): FrameKind {
   return value === "country" ? "country" : "places";
+}
+
+function compositionOr(value: unknown): CompositionKind {
+  return value === "journey" ? "journey" : "locator";
+}
+
+function themeOr(value: unknown): ThemeKind {
+  if (value === "dark" || value === "variables") return value;
+  return "light";
+}
+
+function roleOr(value: unknown): PlaceRole {
+  return value === "landmark" ? "landmark" : "stop";
+}
+
+function metricsOf(value: unknown): Metric[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((item) => {
+    if (!item || typeof item !== "object") return [];
+    const record = item as Record<string, unknown>;
+    const label = stringOr(record.label, "").trim();
+    const metricValue = stringOr(record.value, "").trim();
+    if (!label || !metricValue) return [];
+    return [{ label, value: metricValue }];
+  });
 }
 
 function markOr(value: unknown): Mark {

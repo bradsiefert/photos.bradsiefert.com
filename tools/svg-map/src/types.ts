@@ -2,9 +2,20 @@ export type ProjectionKind = "mercator" | "equirectangular";
 
 export type FrameKind = "places" | "country";
 
+export type CompositionKind = "locator" | "journey";
+
+export type ThemeKind = "light" | "dark" | "variables";
+
+export type PlaceRole = "stop" | "landmark";
+
 export type Mark = "dot" | "pin";
 
 export type LabelAnchor = "n" | "e" | "s" | "w";
+
+export type Metric = {
+  label: string;
+  value: string;
+};
 
 export type Nudge = {
   x: number;
@@ -18,6 +29,8 @@ export type Location = {
   lng: number;
   mark: Mark;
   labelAnchor: LabelAnchor;
+  role: PlaceRole;
+  leg?: string;
   nudge?: Nudge;
 };
 
@@ -32,6 +45,14 @@ export type MapDocument = {
   minSpan: number;
   crop: number;
   frame: FrameKind;
+  composition: CompositionKind;
+  theme: ThemeKind;
+  showRoute: boolean;
+  routeNote?: string;
+  badge?: string;
+  boundary?: string;
+  locatorRegion?: string;
+  metrics: Metric[];
   regionName?: string;
   regionLat?: number;
   regionLng?: number;
@@ -81,6 +102,8 @@ export type Geography = {
   terrain?: TerrainContours | null;
   water?: FeatureCollection | null;
   shoreLand?: FeatureCollection | null;
+  park?: FeatureCollection | null;
+  locator?: FeatureCollection | null;
 };
 
 export type PlaceDraft = {

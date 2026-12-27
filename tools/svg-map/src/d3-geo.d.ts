@@ -28,4 +28,5 @@ declare module "d3-geo" {
     object: GeoJSONLike,
   ): [[number, number], [number, number]];
   export function geoContains(object: GeoJSONLike, point: [number, number]): boolean;
+  export function geoArea(object: GeoJSONLike): number;
 }

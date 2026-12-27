@@ -22,3 +22,5 @@ These copies were simplified once for this tool:
 Country outlines use the same simplification. The renderer draws the country that holds the places, so a coast and a border both read as the edge of the gray shape.
 
 US frames can also draw terrain and a finer shoreline. Elevation comes from the USGS 3D Elevation Program, requested for the visible frame from the National Map. The tool traces that elevation into thin contour lines. Shorelines and lakes come from the USGS National Hydrography Dataset, also requested for the visible frame. USGS 3DEP and NHD data are in the public domain. There are no map tiles and no place-name layers.
+
+The journey locator uses Natural Earth 1:110m country and admin-1 state outlines, public domain, rounded to 0.01°. The Grand Teton park fill uses the National Park Service Land Resources Division boundary for unit GRTE, a U.S. government work. The skyline badge is an original drawing for this tool. It is not the NPS arrowhead.

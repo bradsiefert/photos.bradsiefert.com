@@ -1,19 +1,33 @@
 import sampleDocument from "../maps/grand-cayman.json";
+import tetonDocument from "../maps/grand-teton-journey.json";
+import locatorRaw from "../data/us-locator.geojson?raw";
+import parkRaw from "../data/grand-teton-boundary.geojson?raw";
 import landRaw from "../data/land.geojson?raw";
 import lakesRaw from "../data/lakes.geojson?raw";
 import countriesRaw from "../data/countries.geojson?raw";
 import { createDocument, normalizeDocument, serializeDocument, slugify, uniqueId } from "./document";
 import { parseGeoJsonPoints, parsePlaceLines } from "./parse";
+import { renderJourney } from "./journey";
 import { frameLatitudeSpan, invertMapPoint, projectMapPoint, renderMap, visibleBounds } from "./render";
 import { loadDetailedShore } from "./shore";
 import { frameInUnitedStates, loadTerrainContours } from "./terrain";
 import "./style.css";
-import type { FeatureCollection, Geography, LabelAnchor, MapDocument, PlaceDraft } from "./types";
+import type {
+  FeatureCollection,
+  Geography,
+  LabelAnchor,
+  MapDocument,
+  PlaceDraft,
+  ThemeKind,
+} from "./types";
 
+const locator = loadCollection(locatorRaw);
+const grandTetonBoundary = loadCollection(parkRaw);
 const geography: Geography = {
   land: loadCollection(landRaw),
   lakes: loadCollection(lakesRaw),
   countries: loadCollection(countriesRaw),
+  locator,
 };
 
 let doc: MapDocument = createDocument();
@@ -30,10 +44,18 @@ const paddingInput = requiredInput("map-padding");
 const minSpanInput = requiredInput("map-min-span");
 const cropInput = requiredInput("map-crop");
 const frameInput = requiredSelect("map-frame");
+const compositionInput = requiredSelect("map-composition");
+const themeInput = requiredSelect("map-theme");
 const regionInput = requiredInput("region-name");
+const routeNoteInput = requiredInput("route-note");
+const badgeInput = requiredInput("map-badge");
+const boundaryInput = requiredInput("map-boundary");
+const locatorRegionInput = requiredInput("locator-region");
+const metricsInput = requiredTextArea("map-metrics");
 const showLandInput = requiredCheckbox("show-land");
 const showLakesInput = requiredCheckbox("show-lakes");
 const showTerrainInput = requiredCheckbox("show-terrain");
+const showRouteInput = requiredCheckbox("show-route");
 const linesInput = requiredTextArea("paste-lines");
 const geoJsonInput = requiredTextArea("paste-geojson");
 const locationList = requiredElement("location-list");
@@ -69,17 +91,24 @@ requiredElement("download-svg").addEventListener("click", () => {
   download(`${fileBase()}.svg`, renderMap(doc, geography), "image/svg+xml");
 });
 
+requiredElement("download-light").addEventListener("click", () => {
+  download(`${fileBase()}-light.svg`, themedSvg("light"), "image/svg+xml");
+});
+
+requiredElement("download-dark").addEventListener("click", () => {
+  download(`${fileBase()}-dark.svg`, themedSvg("dark"), "image/svg+xml");
+});
+
 requiredElement("download-json").addEventListener("click", () => {
   download(`${fileBase()}.json`, `${serializeDocument(doc)}\n`, "application/json");
 });
 
 requiredElement("load-sample").addEventListener("click", () => {
-  doc = normalizeDocument(sampleDocument);
-  selectedId = null;
-  writeSettings();
-  paintLocations();
-  renderPreview();
-  setStatus("Loaded the Grand Cayman sample.");
+  loadDocument(sampleDocument, "Loaded the Grand Cayman sample.");
+});
+
+requiredElement("load-teton").addEventListener("click", () => {
+  loadDocument(tetonDocument, "Loaded the Grand Teton journey sample. The route order is a sample.");
 });
 
 requiredElement("use-equirectangular").addEventListener("click", () => {
@@ -123,6 +152,55 @@ frameInput.addEventListener("change", () => {
   renderPreview();
 });
 
+compositionInput.addEventListener("change", () => {
+  doc.composition = compositionInput.value === "journey" ? "journey" : "locator";
+  renderPreview();
+});
+
+themeInput.addEventListener("change", () => {
+  doc.theme = themeValue(themeInput.value);
+  renderPreview();
+});
+
+routeNoteInput.addEventListener("input", () => {
+  const note = routeNoteInput.value.trim();
+  if (note) doc.routeNote = note;
+  else delete doc.routeNote;
+  renderPreview();
+});
+
+badgeInput.addEventListener("input", () => {
+  const badge = badgeInput.value.trim();
+  if (badge) doc.badge = badge;
+  else delete doc.badge;
+  renderPreview();
+});
+
+boundaryInput.addEventListener("input", () => {
+  const boundary = boundaryInput.value.trim();
+  if (boundary) doc.boundary = boundary;
+  else delete doc.boundary;
+  applyBoundary();
+  renderPreview();
+});
+
+locatorRegionInput.addEventListener("input", () => {
+  const region = locatorRegionInput.value.trim();
+  if (region) doc.locatorRegion = region;
+  else delete doc.locatorRegion;
+  renderPreview();
+});
+
+metricsInput.addEventListener("input", () => {
+  doc.metrics = parseMetrics(metricsInput.value);
+  renderPreview();
+});
+
+showRouteInput.addEventListener("change", () => {
+  doc.showRoute = showRouteInput.checked;
+  renderPreview();
+});
+
 regionInput.addEventListener("input", () => {
   const name = regionInput.value.trim();
   if (name) doc.regionName = name;
@@ -160,6 +238,14 @@ locationList.addEventListener("input", (event) => {
 locationList.addEventListener("click", (event) => {
   const target = event.target;
   if (!(target instanceof Element)) return;
+  const move = target.closest<HTMLElement>(".location-move");
+  if (move) {
+    const row = move.closest<HTMLElement>(".location-row");
+    const id = row?.dataset.locationId;
+    if (!id) return;
+    moveLocation(id, move.dataset.direction === "up" ? -1 : 1);
+    return;
+  }
   const remove = target.closest(".location-remove");
   if (remove) {
     const row = remove.closest<HTMLElement>(".location-row");
@@ -193,6 +279,7 @@ function addPlaces(places: PlaceDraft[], focus: boolean): void {
       lng: place.lng,
       mark: "dot",
       labelAnchor: "e",
+      role: "stop",
     });
     lastId = id;
   }
@@ -230,7 +317,16 @@ function createRow(location: MapDocument["locations"][number]): HTMLElement {
     textControl("location-name", location.name, "Place name"),
     numberControl("location-lat", location.lat, "Latitude", "0.000001"),
     numberControl("location-lng", location.lng, "Longitude", "0.000001"),
-    choiceControl("location-mark", "Mark", [["dot", "Dot"]], "dot"),
+    choiceControl(
+      "location-role",
+      "Role",
+      [
+        ["stop", "Stop"],
+        ["landmark", "Landmark"],
+      ],
+      location.role,
+    ),
+    textControl("location-leg", location.leg ?? "", "Leg into this stop"),
     choiceControl(
       "location-anchor",
       "Label side",
@@ -245,12 +341,24 @@ function createRow(location: MapDocument["locations"][number]): HTMLElement {
     numberControl("location-nudge-x", location.nudge?.x ?? 0, "Nudge x", "1"),
     numberControl("location-nudge-y", location.nudge?.y ?? 0, "Nudge y", "1"),
   );
+  const up = document.createElement("button");
+  up.type = "button";
+  up.className = "location-move button-secondary";
+  up.dataset.direction = "up";
+  up.textContent = "Up";
+  up.setAttribute("aria-label", `Move ${location.name} earlier`);
+  const down = document.createElement("button");
+  down.type = "button";
+  down.className = "location-move button-secondary";
+  down.dataset.direction = "down";
+  down.textContent = "Down";
+  down.setAttribute("aria-label", `Move ${location.name} later`);
   const remove = document.createElement("button");
   remove.type = "button";
   remove.className = "location-remove button-secondary";
   remove.textContent = "Remove";
   remove.setAttribute("aria-label", `Remove ${location.name}`);
-  row.append(remove);
+  row.append(up, down, remove);
   return row;
 }
 
@@ -264,6 +372,11 @@ function readRow(row: HTMLElement): void {
   if (lat !== null && lat >= -90 && lat <= 90) location.lat = lat;
   if (lng !== null && lng >= -180 && lng <= 180) location.lng = lng;
   location.mark = "dot";
+  const role = controlValue(row, ".location-role");
+  location.role = role === "landmark" ? "landmark" : "stop";
+  const leg = controlValue(row, ".location-leg")?.trim() ?? "";
+  if (leg) location.leg = leg;
+  else delete location.leg;
   const anchor = controlValue(row, ".location-anchor");
   if (isAnchor(anchor)) location.labelAnchor = anchor;
   const x = numberControlValue(row, ".location-nudge-x") ?? 0;
@@ -388,10 +501,19 @@ function writeSettings(): void {
   minSpanInput.value = String(doc.minSpan);
   cropInput.value = String(doc.crop);
   frameInput.value = doc.frame;
+  compositionInput.value = doc.composition;
+  themeInput.value = doc.theme;
   regionInput.value = doc.regionName ?? "";
+  routeNoteInput.value = doc.routeNote ?? "";
+  badgeInput.value = doc.badge ?? "";
+  boundaryInput.value = doc.boundary ?? "";
+  locatorRegionInput.value = doc.locatorRegion ?? "";
+  metricsInput.value = doc.metrics.map((metric) => `${metric.label} | ${metric.value}`).join("\n");
   showLandInput.checked = doc.showLand;
   showLakesInput.checked = doc.showLakes;
   showTerrainInput.checked = doc.showTerrain;
+  showRouteInput.checked = doc.showRoute;
+  applyBoundary();
 }
 
 function bindNumber(input: HTMLInputElement, apply: (value: number) => void): void {
@@ -401,6 +523,54 @@ function bindNumber(input: HTMLInputElement, apply: (value: number) => void): vo
     apply(value);
     renderPreview();
   });
+}
+
+function loadDocument(value: unknown, message: string): void {
+  doc = normalizeDocument(value);
+  selectedId = null;
+  writeSettings();
+  paintLocations();
+  renderPreview();
+  setStatus(message);
+}
+
+function themedSvg(theme: ThemeKind): string {
+  applyBoundary();
+  if (doc.composition === "journey") return renderJourney(doc, geography, theme);
+  return renderMap({ ...doc, theme }, geography);
+}
+
+function applyBoundary(): void {
+  geography.locator = locator;
+  geography.park = doc.boundary === "grand-teton" ? grandTetonBoundary : null;
+}
+
+function moveLocation(id: string, direction: -1 | 1): void {
+  const index = doc.locations.findIndex((location) => location.id === id);
+  const next = index + direction;
+  if (index < 0 || next < 0 || next >= doc.locations.length) return;
+  const copy = doc.locations.slice();
+  const [item] = copy.splice(index, 1);
+  copy.splice(next, 0, item);
+  doc.locations = copy;
+  paintLocations();
+  renderPreview();
+}
+
+function parseMetrics(value: string): MapDocument["metrics"] {
+  return value.split("\n").flatMap((line) => {
+    const split = line.indexOf("|");
+    if (split < 0) return [];
+    const label = line.slice(0, split).trim();
+    const metricValue = line.slice(split + 1).trim();
+    if (!label || !metricValue) return [];
+    return [{ label, value: metricValue }];
+  });
+}
+
+function themeValue(value: string): ThemeKind {
+  if (value === "dark" || value === "variables") return value;
+  return "light";
 }
 
 function fileBase(): string {

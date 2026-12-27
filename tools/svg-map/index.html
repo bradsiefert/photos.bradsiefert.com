@@ -66,14 +66,50 @@
               <option value="country">Country</option>
             </select>
           </label>
+          <label class="map-field">
+            Composition
+            <select id="map-composition">
+              <option value="locator">Locator</option>
+              <option value="journey">Journey</option>
+            </select>
+          </label>
+          <label class="map-field">
+            Theme
+            <select id="map-theme">
+              <option value="light">Light</option>
+              <option value="dark">Dark</option>
+              <option value="variables">Variables</option>
+            </select>
+          </label>
           <label class="map-field map-field-wide">
             Region name
             <input id="region-name" type="text" autocomplete="off" placeholder="NICARAGUA" />
+          </label>
+          <label class="map-field map-field-wide">
+            Route note
+            <input id="route-note" type="text" autocomplete="off" placeholder="Sample order" />
+          </label>
+          <label class="map-field">
+            Badge
+            <input id="map-badge" type="text" autocomplete="off" placeholder="teton-skyline" />
+          </label>
+          <label class="map-field">
+            Boundary
+            <input id="map-boundary" type="text" autocomplete="off" placeholder="grand-teton" />
+          </label>
+          <label class="map-field">
+            Locator region
+            <input id="locator-region" type="text" autocomplete="off" placeholder="Wyoming" />
+          </label>
+          <label class="map-field map-field-wide">
+            Metrics
+            <textarea id="map-metrics" rows="5" spellcheck="false" placeholder="Dates | May 18-21 2025"></textarea>
           </label>
           <div class="map-checks">
             <label><input id="show-land" type="checkbox" /> Land</label>
             <label><input id="show-lakes" type="checkbox" /> Lakes</label>
             <label><input id="show-terrain" type="checkbox" /> Contours</label>
+            <label><input id="show-route" type="checkbox" /> Route</label>
           </div>
         </div>
         <p class="map-hint">
@@ -114,7 +150,8 @@
           <span>Name</span>
           <span>Latitude</span>
           <span>Longitude</span>
-          <span>Mark</span>
+          <span>Role</span>
+          <span>Leg</span>
           <span>Label side</span>
           <span>Nudge x</span>
           <span>Nudge y</span>
@@ -140,9 +177,14 @@
 
       <div class="map-actions">
         <button type="button" id="download-svg">Download SVG</button>
+        <button type="button" id="download-light" class="button-secondary">Light SVG</button>
+        <button type="button" id="download-dark" class="button-secondary">Dark SVG</button>
         <button type="button" id="download-json" class="button-secondary">Download JSON</button>
         <button type="button" id="load-sample" class="button-secondary">
           Load Grand Cayman sample
+        </button>
+        <button type="button" id="load-teton" class="button-secondary">
+          Load Grand Teton journey
         </button>
       </div>
     </main>

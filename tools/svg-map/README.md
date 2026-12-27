@@ -17,4 +17,6 @@ Vite serves the authoring page at <http://localhost:5173/>.
 
 Paste lines of `Name, latitude, longitude`, paste a GeoJSON set of points, or click the preview. The frame refits as the list changes. Download SVG saves a standalone file.
 
-`npm run render-sample` draws the Grand Cayman sample and checks that the SVG contains the land shape, dots, and labels.
+Journey maps use a circular crop, a locator inset, numbered stops, and an info card. Stop order is the location list. Up and Down change that order. Route can be turned off. A leg such as `drive` or `hike` is stored on the stop it arrives at. Landmarks are drawn without a stop number. Metrics are editable label and value pairs. Light and Dark SVG buttons write separate files. The Variables theme uses CSS variables so an inline SVG can follow the page. An SVG opened as an image cannot see `body[dark-mode]`.
+
+`npm run render-sample` draws the Grand Cayman sample and checks that the SVG contains the land shape, dots, and labels. It also checks that contour coordinates come from the elevation raster georeference, not from the request box, and that the Grand Teton journey sample draws a numbered route.

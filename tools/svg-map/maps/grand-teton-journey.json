@@ -1,0 +1,79 @@
+{
+  "id": "grand-teton-journey",
+  "title": "Grand Teton National Park",
+  "journalSlug": "2025/grand-teton-national-park",
+  "width": 1080,
+  "height": 1320,
+  "projection": "mercator",
+  "padding": 0.16,
+  "minSpan": 0.12,
+  "crop": 0,
+  "frame": "places",
+  "composition": "journey",
+  "theme": "light",
+  "showRoute": true,
+  "routeNote": "Sample order, south to north. The real route is not known.",
+  "badge": "teton-skyline",
+  "boundary": "grand-teton",
+  "locatorRegion": "Wyoming",
+  "showLand": true,
+  "showLakes": true,
+  "showTerrain": true,
+  "metrics": [
+    { "label": "Dates", "value": "May 18-21 2025" },
+    { "label": "Shot", "value": "2115" },
+    { "label": "Edited", "value": "250" },
+    { "label": "Grand Teton", "value": "13,770 ft" },
+    { "label": "Valley floor", "value": "6,320 ft" }
+  ],
+  "locations": [
+    {
+      "id": "jackson",
+      "name": "Jackson",
+      "lat": 43.479965,
+      "lng": -110.761815,
+      "mark": "dot",
+      "labelAnchor": "w",
+      "role": "stop"
+    },
+    {
+      "id": "moose",
+      "name": "Moose",
+      "lat": 43.655932,
+      "lng": -110.71644,
+      "mark": "dot",
+      "labelAnchor": "e",
+      "role": "stop",
+      "leg": "drive"
+    },
+    {
+      "id": "jenny-lake",
+      "name": "Jenny Lake",
+      "lat": 43.751492,
+      "lng": -110.722335,
+      "mark": "dot",
+      "labelAnchor": "e",
+      "role": "stop",
+      "leg": "drive"
+    },
+    {
+      "id": "colter-bay",
+      "name": "Colter Bay",
+      "lat": 43.90478,
+      "lng": -110.640859,
+      "mark": "dot",
+      "labelAnchor": "w",
+      "role": "stop",
+      "leg": "drive"
+    },
+    {
+      "id": "grand-teton",
+      "name": "Grand Teton",
+      "lat": 43.741042,
+      "lng": -110.802436,
+      "mark": "dot",
+      "labelAnchor": "w",
+      "role": "landmark"
+    }
+  ]
+}

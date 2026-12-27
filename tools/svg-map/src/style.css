@@ -155,7 +155,7 @@ textarea {
 .location-columns,
 .location-row {
   display: grid;
-  grid-template-columns: minmax(7rem, 1.5fr) 6.2rem 6.6rem 5.2rem 6.4rem 4.4rem 4.4rem auto;
+  grid-template-columns: minmax(7rem, 1.4fr) 6rem 6.2rem 6.2rem 5.4rem 5.6rem 4.2rem 4.2rem auto auto auto;
   gap: 0.4rem;
   align-items: center;
 }

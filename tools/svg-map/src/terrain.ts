@@ -3,11 +3,15 @@ import type { TerrainContours, TerrainLine } from "./types";
 const USGS_EXPORT =
   "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage";
 
-type ElevationGrid = {
+export type ElevationGrid = {
   west: number;
   south: number;
   east: number;
   north: number;
+  originLng: number;
+  originLat: number;
+  scaleX: number;
+  scaleY: number;
   width: number;
   height: number;
   values: Float32Array;
@@ -37,18 +41,7 @@ export async function loadTerrainContours(
   if (!(east > west) || !(north > south)) return null;
   if (!frameInUnitedStates(west, south, east, north)) return null;
 
-  const padLng = (east - west) * 0.04;
-  const padLat = (north - south) * 0.04;
-  const request = {
-    west: west - padLng,
-    south: south - padLat,
-    east: east + padLng,
-    north: north + padLat,
-  };
-  // Multiples of the 128px tile size. Other sizes have come back with empty tiles.
-  const sampleW = viewWidth >= 700 ? 256 : 128;
-  const sampleH = viewHeight >= 700 ? 256 : 128;
-  const grid = await fetchElevation(request, sampleW, sampleH);
+  const grid = await loadElevationGrid(west, south, east, north, viewWidth, viewHeight);
   if (!grid) return null;
   const interval = chooseInterval(grid, viewWidth, viewHeight);
   const lines = traceContours(grid, interval);
@@ -71,8 +64,8 @@ export function contourPath(
     projected.push(point);
   }
   if (projected.length < 2) return null;
-  const smoothed = chaikin(projected, 2);
-  const simplified = simplify(smoothed, 0.7);
+  const smoothed = chaikin(projected, 3);
+  const simplified = simplify(smoothed, 0.55);
   if (simplified.length < 2) return null;
   if (tooSmall(simplified)) return null;
   return polylinePath(simplified);
@@ -288,9 +281,7 @@ function lerpEdge(
   const clamped = Math.max(0, Math.min(1, t));
   const gx = x0 + (x1 - x0) * clamped;
   const gy = y0 + (y1 - y0) * clamped;
-  const lng = grid.west + (gx / Math.max(1, grid.width - 1)) * (grid.east - grid.west);
-  const lat = grid.north - (gy / Math.max(1, grid.height - 1)) * (grid.north - grid.south);
-  return [lng, lat];
+  return gridCoordinate(grid, gx, gy);
 }
 
 function stitch(segments: Segment[]): Array<Array<[number, number]>> {
@@ -444,8 +435,8 @@ function tooSmall(points: Array<[number, number]>): boolean {
     if (i > 0) length += Math.hypot(x - points[i - 1][0], y - points[i - 1][1]);
   }
   const closed = Math.hypot(points[0][0] - points[points.length - 1][0], points[0][1] - points[points.length - 1][1]) < 1.2;
-  if (closed && (length < 22 || Math.hypot(maxX - minX, maxY - minY) < 9)) return true;
-  return length < 8;
+  if (closed && (length < 42 || Math.hypot(maxX - minX, maxY - minY) < 16)) return true;
+  return length < 10;
 }
 
 function polylinePath(points: Array<[number, number]>): string {
@@ -484,17 +475,95 @@ async function fetchElevation(
   }
   if (!response?.ok) return null;
   const buffer = await response.arrayBuffer();
-  const values = readFloatTiff(buffer, width, height);
-  if (!values) return null;
+  const grid = elevationGridFromTiff(buffer, width, height);
+  if (!grid) return null;
   let usable = 0;
-  for (const value of values) {
+  for (const value of grid.values) {
     if (Number.isFinite(value) && value > -500) usable += 1;
   }
-  if (usable < values.length * 0.6) return null;
-  return { ...bounds, width, height, values };
+  if (usable < grid.values.length * 0.45) return null;
+  return grid;
 }
 
-function readFloatTiff(buffer: ArrayBuffer, expectW: number, expectH: number): Float32Array | null {
+export async function loadElevationGrid(
+  west: number,
+  south: number,
+  east: number,
+  north: number,
+  viewWidth: number,
+  viewHeight: number,
+): Promise<ElevationGrid | null> {
+  if (!(east > west) || !(north > south)) return null;
+  if (!frameInUnitedStates(west, south, east, north)) return null;
+  const padLng = (east - west) * 0.04;
+  const padLat = (north - south) * 0.04;
+  const request = {
+    west: west - padLng,
+    south: south - padLat,
+    east: east + padLng,
+    north: north + padLat,
+  };
+  // Multiples of the 128px tile size. Other sizes have come back with empty tiles.
+  const sampleSize = viewWidth >= 700 || viewHeight >= 700 ? 384 : 128;
+  return (
+    (await fetchElevation(request, sampleSize, sampleSize)) ??
+    (sampleSize === 384 ? await fetchElevation(request, 256, 256) : null)
+  );
+}
+
+export function gridCoordinate(grid: ElevationGrid, gx: number, gy: number): [number, number] {
+  return [grid.originLng + (gx + 0.5) * grid.scaleX, grid.originLat - (gy + 0.5) * grid.scaleY];
+}
+
+export function sampleGridElevation(grid: ElevationGrid, lng: number, lat: number): number | null {
+  const gx = (lng - grid.originLng) / grid.scaleX - 0.5;
+  const gy = (grid.originLat - lat) / grid.scaleY - 0.5;
+  if (gx < -1e-6 || gy < -1e-6 || gx > grid.width - 1 + 1e-6 || gy > grid.height - 1 + 1e-6) return null;
+  const clampedX = Math.min(grid.width - 1, Math.max(0, gx));
+  const clampedY = Math.min(grid.height - 1, Math.max(0, gy));
+  const x0 = Math.floor(clampedX);
+  const y0 = Math.floor(clampedY);
+  const x1 = Math.min(grid.width - 1, x0 + 1);
+  const y1 = Math.min(grid.height - 1, y0 + 1);
+  const tx = clampedX - x0;
+  const ty = clampedY - y0;
+  const z00 = sample(grid, x0, y0);
+  const z10 = sample(grid, x1, y0);
+  const z01 = sample(grid, x0, y1);
+  const z11 = sample(grid, x1, y1);
+  if (z00 == null || z10 == null || z01 == null || z11 == null) return null;
+  return z00 * (1 - tx) * (1 - ty) + z10 * tx * (1 - ty) + z01 * (1 - tx) * ty + z11 * tx * ty;
+}
+
+export function elevationGridFromTiff(
+  buffer: ArrayBuffer,
+  expectW?: number,
+  expectH?: number,
+): ElevationGrid | null {
+  const parsed = readFloatTiff(buffer, expectW, expectH);
+  if (!parsed) return null;
+  const { width, height, values, originLng, originLat, scaleX, scaleY } = parsed;
+  if (!(scaleX > 0) || !(scaleY > 0)) return null;
+  const west = originLng + 0.5 * scaleX;
+  const north = originLat - 0.5 * scaleY;
+  const east = originLng + (width - 0.5) * scaleX;
+  const south = originLat - (height - 0.5) * scaleY;
+  return { west, south, east, north, originLng, originLat, scaleX, scaleY, width, height, values };
+}
+
+function readFloatTiff(
+  buffer: ArrayBuffer,
+  expectW?: number,
+  expectH?: number,
+): {
+  width: number;
+  height: number;
+  values: Float32Array;
+  originLng: number;
+  originLat: number;
+  scaleX: number;
+  scaleY: number;
+} | null {
   const view = new DataView(buffer);
   if (view.byteLength < 8) return null;
   const little = view.getUint16(0, false) === 0x4949;
@@ -517,9 +586,19 @@ function readFloatTiff(buffer: ArrayBuffer, expectW: number, expectH: number): F
   const bits = tagNumber(tags, 258, little);
   const compression = tagNumber(tags, 259, little);
   const sampleFormat = tagNumber(tags, 339, little) ?? 1;
-  if (width !== expectW || height !== expectH || bits !== 32 || compression !== 1 || sampleFormat !== 3) {
+  if (width == null || height == null || bits !== 32 || compression !== 1 || sampleFormat !== 3) {
     return null;
   }
+  if ((expectW != null && width !== expectW) || (expectH != null && height !== expectH)) {
+    return null;
+  }
+  const scale = tagDoubles(view, tags, 33550, little);
+  const tie = tagDoubles(view, tags, 33922, little);
+  if (!scale || scale.length < 2 || !tie || tie.length < 6) return null;
+  const originLng = tie[3];
+  const originLat = tie[4];
+  const scaleX = scale[0];
+  const scaleY = scale[1];
   const values = new Float32Array(width * height);
   values.fill(Number.NaN);
   const tileWidth = tagNumber(tags, 322, little);
@@ -547,7 +626,7 @@ function readFloatTiff(buffer: ArrayBuffer, expectW: number, expectH: number): F
         }
       }
     }
-    return values;
+    return { width, height, values, originLng, originLat, scaleX, scaleY };
   }
   const stripOffset = tagNumber(tags, 273, little);
   if (stripOffset == null) return null;
@@ -556,7 +635,24 @@ function readFloatTiff(buffer: ArrayBuffer, expectW: number, expectH: number): F
     if (at + 4 > view.byteLength) return null;
     values[i] = saneElevation(view.getFloat32(at, little));
   }
-  return values;
+  return { width, height, values, originLng, originLat, scaleX, scaleY };
+}
+
+function tagDoubles(
+  view: DataView,
+  tags: Map<number, { type: number; count: number; value: number }>,
+  tag: number,
+  little: boolean,
+): number[] | null {
+  const entry = tags.get(tag);
+  if (!entry || entry.type !== 12 || entry.count < 1) return null;
+  const out: number[] = [];
+  for (let i = 0; i < entry.count; i++) {
+    const at = entry.value + i * 8;
+    if (at + 8 > view.byteLength) return null;
+    out.push(view.getFloat64(at, little));
+  }
+  return out;
 }
 
 function tagNumber(
