@@ -1,6 +1,6 @@
 # SVG map
 
-A local tool that draws a flat locator: a cropped land or country shape, lakes, and the places you add. It writes one SVG file.
+A local tool that draws a flat locator: a cropped land or country shape, lakes, and the places you add. Inland frames also get a quiet hillshade from USGS 3DEP elevation. It writes one SVG file.
 
 The photography site does not run this app and does not read this folder. Download the SVG and add that file to a journal page when you want the map on the site.
 

@@ -37,6 +37,7 @@ export type MapDocument = {
   regionLng?: number;
   showLand: boolean;
   showLakes: boolean;
+  showTerrain: boolean;
   locations: Location[];
 };
 
@@ -62,10 +63,15 @@ export type FeatureCollection = {
   features: Feature[];
 };
 
+export type TerrainShade = {
+  href: string;
+};
+
 export type Geography = {
   land: FeatureCollection;
   lakes: FeatureCollection;
   countries: FeatureCollection;
+  terrain?: TerrainShade | null;
 };
 
 export type PlaceDraft = {

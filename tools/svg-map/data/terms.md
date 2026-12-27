@@ -21,4 +21,4 @@ These copies were simplified once for this tool:
 
 Country outlines use the same simplification. The renderer draws the country that holds the places, so a coast and a border both read as the edge of the gray shape.
 
-No other geography is included. There are no tiles and no place-name layers.
+Inland frames can also draw terrain. The elevation comes from the USGS 3D Elevation Program, requested for the visible frame from the National Map. USGS 3DEP data are in the public domain. The tool turns that elevation into a quiet gray hillshade and embeds it in the SVG. There are no map tiles and no place-name layers.

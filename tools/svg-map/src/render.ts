@@ -66,9 +66,13 @@ export function renderMap(doc: MapDocument, geography: Geography): string {
     path.digits(1);
     const window = viewWindow(layout);
     const land = doc.showLand !== false ? landMarkup(layout, geography, window, path) : "";
+    const terrain =
+      doc.showTerrain !== false && geography.terrain?.href
+        ? `<image class="map-terrain" href="${geography.terrain.href}" x="0" y="0" width="${px(layout.width)}" height="${px(layout.height)}" preserveAspectRatio="none" />`
+        : "";
     const lakes =
       doc.showLakes !== false ? featurePaths(geography.lakes, window, path, "map-lake") : "";
-    geographyMarkup = `<g class="map-geography" clip-path="url(#map-frame)">${land}${lakes}</g>`;
+    geographyMarkup = `<g class="map-geography" clip-path="url(#map-frame)">${land}${terrain}${lakes}</g>`;
     marks = markMarkup(doc, layout, geography);
   }
 
@@ -78,6 +82,7 @@ export function renderMap(doc: MapDocument, geography: Geography): string {
 <style>
 .map-ground { fill: ${GROUND}; }
 .map-land { fill: ${LAND}; }
+.map-terrain { opacity: 0.92; }
 .map-lake { fill: ${GROUND}; }
 .map-mark-dot { fill: ${DOT}; }
 .map-label { font-family: ${PLACE_FONT}; font-style: italic; font-size: 15px; fill: ${LABEL}; }
@@ -91,6 +96,52 @@ ${geographyMarkup}
 ${marks}
 </svg>
 `;
+}
+
+export function visibleBounds(
+  doc: MapDocument,
+  geography: Geography,
+): [west: number, south: number, east: number, north: number] | null {
+  const layout = layoutMap(doc, geography);
+  if (!layout || typeof layout.projection.invert !== "function") return null;
+  const corners: Array<[number, number]> = [
+    [0, 0],
+    [layout.width, 0],
+    [layout.width, layout.height],
+    [0, layout.height],
+  ];
+  let west = Infinity;
+  let south = Infinity;
+  let east = -Infinity;
+  let north = -Infinity;
+  for (const corner of corners) {
+    const inverted = layout.projection.invert(corner);
+    if (!inverted || !Number.isFinite(inverted[0]) || !Number.isFinite(inverted[1])) return null;
+    west = Math.min(west, inverted[0]);
+    east = Math.max(east, inverted[0]);
+    south = Math.min(south, inverted[1]);
+    north = Math.max(north, inverted[1]);
+  }
+  if (!(east > west) || !(north > south)) return null;
+  return [west, south, east, north];
+}
+
+export function frameIsInland(doc: MapDocument, geography: Geography): boolean {
+  const layout = layoutMap(doc, geography);
+  if (!layout || typeof layout.projection.invert !== "function") return false;
+  const samples: Array<[number, number]> = [
+    [layout.width * 0.5, layout.height * 0.5],
+    [layout.width * 0.2, layout.height * 0.2],
+    [layout.width * 0.8, layout.height * 0.2],
+    [layout.width * 0.2, layout.height * 0.8],
+    [layout.width * 0.8, layout.height * 0.8],
+  ];
+  for (const sample of samples) {
+    const inverted = layout.projection.invert(sample);
+    if (!inverted) return false;
+    if (!onLand(inverted[0], inverted[1], layout, geography)) return false;
+  }
+  return true;
 }
 
 export function frameLatitudeSpan(doc: MapDocument): number | null {
@@ -116,11 +167,22 @@ export function invertMapPoint(
   y: number,
   geography?: Geography,
 ): [number, number] | null {
-  const layout = layoutMap(doc, geography ?? emptyGeography());
+  const invert = createMapInvert(doc, geography ?? emptyGeography());
+  return invert ? invert(x, y) : null;
+}
+
+export function createMapInvert(
+  doc: MapDocument,
+  geography: Geography,
+): ((x: number, y: number) => [number, number] | null) | null {
+  const layout = layoutMap(doc, geography);
   if (!layout || typeof layout.projection.invert !== "function") return null;
-  const inverted = layout.projection.invert([x, y]);
-  if (!inverted || !Number.isFinite(inverted[0]) || !Number.isFinite(inverted[1])) return null;
-  return [inverted[0], inverted[1]];
+  const projection = layout.projection;
+  return (x, y) => {
+    const inverted = projection.invert?.([x, y]);
+    if (!inverted || !Number.isFinite(inverted[0]) || !Number.isFinite(inverted[1])) return null;
+    return [inverted[0], inverted[1]];
+  };
 }
 
 function emptyGeography(): Geography {

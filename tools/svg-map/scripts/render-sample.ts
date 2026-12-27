@@ -53,7 +53,7 @@ check("no shore stroke", !svg.includes("stroke="));
 for (const name of ["George Town", "Seven Mile Beach", "Rum Point", "Stingray City"]) {
   check(`label ${name}`, svg.includes(`>${name}<`));
 }
-check("no tile image", !svg.includes("<image"));
+check("cayman stays a coast map", !svg.includes('class="map-terrain"'));
 check("journal slug is stored as a string attribute", svg.includes('data-journal-slug="sample/grand-cayman"'));
 
 const projected = projectMapPoint(sample, -81.380778, 19.295355, geography);

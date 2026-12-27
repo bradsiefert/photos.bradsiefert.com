@@ -4,7 +4,8 @@ import lakesRaw from "../data/lakes.geojson?raw";
 import countriesRaw from "../data/countries.geojson?raw";
 import { createDocument, normalizeDocument, serializeDocument, slugify, uniqueId } from "./document";
 import { parseGeoJsonPoints, parsePlaceLines } from "./parse";
-import { frameLatitudeSpan, invertMapPoint, projectMapPoint, renderMap } from "./render";
+import { createMapInvert, frameIsInland, frameLatitudeSpan, invertMapPoint, projectMapPoint, renderMap, visibleBounds } from "./render";
+import { loadTerrainShade } from "./terrain";
 import "./style.css";
 import type { FeatureCollection, Geography, LabelAnchor, MapDocument, PlaceDraft } from "./types";
 
@@ -16,6 +17,8 @@ const geography: Geography = {
 
 let doc: MapDocument = createDocument();
 let selectedId: string | null = null;
+let terrainToken = 0;
+let terrainKey = "";
 
 const titleInput = requiredInput("map-title");
 const slugInput = requiredInput("journal-slug");
@@ -29,6 +32,7 @@ const frameInput = requiredSelect("map-frame");
 const regionInput = requiredInput("region-name");
 const showLandInput = requiredCheckbox("show-land");
 const showLakesInput = requiredCheckbox("show-lakes");
+const showTerrainInput = requiredCheckbox("show-terrain");
 const linesInput = requiredTextArea("paste-lines");
 const geoJsonInput = requiredTextArea("paste-geojson");
 const locationList = requiredElement("location-list");
@@ -137,6 +141,11 @@ showLandInput.addEventListener("change", () => {
 
 showLakesInput.addEventListener("change", () => {
   doc.showLakes = showLakesInput.checked;
+  renderPreview();
+});
+
+showTerrainInput.addEventListener("change", () => {
+  doc.showTerrain = showTerrainInput.checked;
   renderPreview();
 });
 
@@ -263,6 +272,11 @@ function readRow(row: HTMLElement): void {
 }
 
 function renderPreview(): void {
+  paintPreview();
+  void refreshTerrain();
+}
+
+function paintPreview(): void {
   const svg = renderMap(doc, geography);
   const parsed = new DOMParser().parseFromString(svg, "image/svg+xml");
   if (parsed.getElementsByTagName("parsererror").length > 0) {
@@ -277,6 +291,37 @@ function renderPreview(): void {
   if (show && span !== null) {
     spanWarningText.textContent = `This frame spans ${span.toFixed(1)}° of latitude. Mercator stretches a span that tall.`;
   }
+}
+
+async function refreshTerrain(): Promise<void> {
+  const token = ++terrainToken;
+  if (!doc.showTerrain || !frameIsInland(doc, geography)) {
+    if (geography.terrain) {
+      geography.terrain = null;
+      terrainKey = "";
+      paintPreview();
+    }
+    return;
+  }
+  const bounds = visibleBounds(doc, geography);
+  if (!bounds) return;
+  const key = `${bounds.map((value) => value.toFixed(4)).join(",")}|${doc.width}x${doc.height}|${doc.projection}`;
+  if (key === terrainKey && geography.terrain) return;
+  const invert = createMapInvert(doc, geography);
+  if (!invert) return;
+  const shade = await loadTerrainShade(
+    bounds[0],
+    bounds[1],
+    bounds[2],
+    bounds[3],
+    Math.round(doc.width),
+    Math.round(doc.height),
+    invert,
+  );
+  if (token !== terrainToken) return;
+  geography.terrain = shade;
+  terrainKey = shade ? key : "";
+  paintPreview();
 }
 
 function onPreviewClick(event: MouseEvent): void {
@@ -342,6 +387,7 @@ function writeSettings(): void {
   regionInput.value = doc.regionName ?? "";
   showLandInput.checked = doc.showLand;
   showLakesInput.checked = doc.showLakes;
+  showTerrainInput.checked = doc.showTerrain;
 }
 
 function bindNumber(input: HTMLInputElement, apply: (value: number) => void): void {

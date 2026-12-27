@@ -39,6 +39,7 @@ export function createDocument(): MapDocument {
     frame: "places",
     showLand: true,
     showLakes: true,
+    showTerrain: true,
     locations: [],
   };
 }
@@ -66,6 +67,7 @@ export function serializeDocument(doc: MapDocument): string {
       ...(regionPlaced ? { regionLat: doc.regionLat, regionLng: doc.regionLng } : {}),
       showLand: doc.showLand,
       showLakes: doc.showLakes,
+      showTerrain: doc.showTerrain,
       locations: doc.locations.map((location) => {
         const nudge = location.nudge;
         const hasNudge = nudge && (nudge.x !== 0 || nudge.y !== 0);
@@ -120,6 +122,7 @@ export function normalizeDocument(value: unknown): MapDocument {
       : {}),
     showLand: record.showLand !== false,
     showLakes: record.showLakes !== false,
+    showTerrain: record.showTerrain !== false,
     locations: uniqueLocations,
   };
 }
