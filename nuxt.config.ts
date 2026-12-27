@@ -41,6 +41,7 @@ export default defineNuxtConfig({
   },
   // Enable SSR for static site generation
   ssr: true,
+  srcDir: '.',
   compatibilityDate: '2025-10-09',
   vite: {
     ssr: {
