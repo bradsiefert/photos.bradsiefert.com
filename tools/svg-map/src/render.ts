@@ -1,5 +1,6 @@
 import { geoBounds, geoContains, geoEquirectangular, geoMercator, geoPath } from "d3-geo";
 import type { GeoPath, GeoProjection } from "d3-geo";
+import { contourPath } from "./terrain";
 import type {
   Feature,
   FeatureCollection,
@@ -13,6 +14,8 @@ import type {
 
 const GROUND = "#ffffff";
 const LAND = "#e6e6e6";
+const CONTOUR = "#c5c5c5";
+const CONTOUR_INDEX = "#b7b7b7";
 const DOT = "#b3b3b3";
 const LABEL = "#9a9a9a";
 const REGION = "#b0b0b0";
@@ -57,22 +60,33 @@ export function renderMap(doc: MapDocument, geography: Geography): string {
 
   let geographyMarkup = "";
   let marks = "";
+  let landClip = "";
+  let path: GeoPath | null = null;
   if (layout) {
     layout.projection.clipExtent([
       [-CLIP_BLEED, -CLIP_BLEED],
       [layout.width + CLIP_BLEED, layout.height + CLIP_BLEED],
     ]);
-    const path = geoPath(layout.projection);
+    path = geoPath(layout.projection);
     path.digits(1);
+    landClip = landClipMarkup(layout, geography, path);
     const window = viewWindow(layout);
     const land = doc.showLand !== false ? landMarkup(layout, geography, window, path) : "";
-    const terrain =
-      doc.showTerrain !== false && geography.terrain?.href
-        ? `<image class="map-terrain" href="${geography.terrain.href}" x="0" y="0" width="${px(layout.width)}" height="${px(layout.height)}" preserveAspectRatio="none" />`
+    const shoreLand =
+      doc.showLand !== false && geography.shoreLand
+        ? featurePaths(geography.shoreLand, window, path, "map-land")
+        : "";
+    const contours =
+      doc.showTerrain !== false && geography.terrain
+        ? contourMarkup(geography.terrain, layout)
         : "";
     const lakes =
       doc.showLakes !== false ? featurePaths(geography.lakes, window, path, "map-lake") : "";
-    geographyMarkup = `<g class="map-geography" clip-path="url(#map-frame)">${land}${terrain}${lakes}</g>`;
+    const water =
+      doc.showLakes !== false && geography.water
+        ? featurePaths(geography.water, window, path, "map-lake")
+        : "";
+    geographyMarkup = `<g class="map-geography" clip-path="url(#map-frame)">${land}${shoreLand}<g class="map-contours" clip-path="url(#map-land-clip)">${contours}</g>${lakes}${water}</g>`;
     marks = markMarkup(doc, layout, geography);
   }
 
@@ -82,14 +96,16 @@ export function renderMap(doc: MapDocument, geography: Geography): string {
 <style>
 .map-ground { fill: ${GROUND}; }
 .map-land { fill: ${LAND}; }
-.map-terrain { opacity: 0.92; }
+.map-contour { fill: none; stroke: ${CONTOUR}; stroke-width: 0.7; }
+.map-contour-index { fill: none; stroke: ${CONTOUR_INDEX}; stroke-width: 1.05; }
 .map-lake { fill: ${GROUND}; }
 .map-mark-dot { fill: ${DOT}; }
-.map-label { font-family: ${PLACE_FONT}; font-style: italic; font-size: 15px; fill: ${LABEL}; }
-.map-region { font-family: ${REGION_FONT}; font-size: 11px; letter-spacing: 0.28em; fill: ${REGION}; }
+.map-label { font-family: ${PLACE_FONT}; font-style: italic; font-size: 15px; fill: ${LABEL}; paint-order: stroke fill; stroke: ${LAND}; stroke-width: 3.2px; stroke-linejoin: round; }
+.map-region { font-family: ${REGION_FONT}; font-size: 11px; letter-spacing: 0.28em; fill: ${REGION}; paint-order: stroke fill; stroke: ${LAND}; stroke-width: 3px; stroke-linejoin: round; }
 </style>
 <defs>
 <clipPath id="map-frame"><rect width="${px(width)}" height="${px(height)}" /></clipPath>
+<clipPath id="map-land-clip">${landClip}</clipPath>
 </defs>
 <rect class="map-ground" width="${px(width)}" height="${px(height)}" fill="${GROUND}" />
 ${geographyMarkup}
@@ -345,6 +361,41 @@ function landMarkup(
     return `<path class="map-land" fill="${LAND}" fill-rule="evenodd" d="${d}" />`;
   }
   return featurePaths(geography.land, window, path, "map-land");
+}
+
+function landClipMarkup(layout: Layout | null, geography: Geography, path: GeoPath | null): string {
+  if (!layout || !path) return "";
+  const window = viewWindow(layout);
+  const parts: string[] = [];
+  if (layout.country) {
+    const d = path(layout.country);
+    if (d) parts.push(`<path d="${d}" fill-rule="evenodd" />`);
+  } else {
+    for (const item of indexFeatures(geography.land)) {
+      if (!intersects(item.bbox, window)) continue;
+      const d = path(item.feature);
+      if (d) parts.push(`<path d="${d}" fill-rule="evenodd" />`);
+    }
+  }
+  if (geography.shoreLand) {
+    for (const item of indexFeatures(geography.shoreLand)) {
+      if (!intersects(item.bbox, window)) continue;
+      const d = path(item.feature);
+      if (d) parts.push(`<path d="${d}" fill-rule="evenodd" />`);
+    }
+  }
+  return parts.join("");
+}
+
+function contourMarkup(terrain: NonNullable<Geography["terrain"]>, layout: Layout): string {
+  const parts: string[] = [];
+  for (const line of terrain.lines) {
+    const d = contourPath(line, (lng, lat) => finitePoint(layout.projection([lng, lat])));
+    if (!d) continue;
+    const className = line.index ? "map-contour-index" : "map-contour";
+    parts.push(`<path class="${className}" d="${d}" />`);
+  }
+  return parts.join("");
 }
 
 function featurePaths(

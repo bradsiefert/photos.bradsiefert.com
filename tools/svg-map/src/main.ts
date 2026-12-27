@@ -4,8 +4,9 @@ import lakesRaw from "../data/lakes.geojson?raw";
 import countriesRaw from "../data/countries.geojson?raw";
 import { createDocument, normalizeDocument, serializeDocument, slugify, uniqueId } from "./document";
 import { parseGeoJsonPoints, parsePlaceLines } from "./parse";
-import { createMapInvert, frameIsInland, frameLatitudeSpan, invertMapPoint, projectMapPoint, renderMap, visibleBounds } from "./render";
-import { loadTerrainShade } from "./terrain";
+import { frameLatitudeSpan, invertMapPoint, projectMapPoint, renderMap, visibleBounds } from "./render";
+import { loadDetailedShore } from "./shore";
+import { frameInUnitedStates, loadTerrainContours } from "./terrain";
 import "./style.css";
 import type { FeatureCollection, Geography, LabelAnchor, MapDocument, PlaceDraft } from "./types";
 
@@ -295,32 +296,35 @@ function paintPreview(): void {
 
 async function refreshTerrain(): Promise<void> {
   const token = ++terrainToken;
-  if (!doc.showTerrain || !frameIsInland(doc, geography)) {
-    if (geography.terrain) {
+  const bounds = visibleBounds(doc, geography);
+  if (!bounds || !frameInUnitedStates(bounds[0], bounds[1], bounds[2], bounds[3])) {
+    if (geography.terrain || geography.water || geography.shoreLand) {
       geography.terrain = null;
+      geography.water = null;
+      geography.shoreLand = null;
       terrainKey = "";
       paintPreview();
     }
     return;
   }
-  const bounds = visibleBounds(doc, geography);
-  if (!bounds) return;
-  const key = `${bounds.map((value) => value.toFixed(4)).join(",")}|${doc.width}x${doc.height}|${doc.projection}`;
-  if (key === terrainKey && geography.terrain) return;
-  const invert = createMapInvert(doc, geography);
-  if (!invert) return;
-  const shade = await loadTerrainShade(
-    bounds[0],
-    bounds[1],
-    bounds[2],
-    bounds[3],
-    Math.round(doc.width),
-    Math.round(doc.height),
-    invert,
-  );
+  const key = `${bounds.map((value) => value.toFixed(4)).join(",")}|${doc.width}x${doc.height}|${doc.projection}|${doc.showTerrain ? "contours" : "shore"}`;
+  if (key === terrainKey && (geography.water || geography.terrain)) return;
+  const shore = await loadDetailedShore(bounds[0], bounds[1], bounds[2], bounds[3]);
+  const contours = doc.showTerrain
+    ? await loadTerrainContours(
+        bounds[0],
+        bounds[1],
+        bounds[2],
+        bounds[3],
+        Math.round(doc.width),
+        Math.round(doc.height),
+      )
+    : null;
   if (token !== terrainToken) return;
-  geography.terrain = shade;
-  terrainKey = shade ? key : "";
+  geography.water = shore?.water ?? null;
+  geography.shoreLand = shore?.land ?? null;
+  geography.terrain = contours;
+  terrainKey = shore || contours ? key : "";
   paintPreview();
 }
 

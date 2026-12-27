@@ -63,15 +63,24 @@ export type FeatureCollection = {
   features: Feature[];
 };
 
-export type TerrainShade = {
-  href: string;
+export type TerrainLine = {
+  elevation: number;
+  index: boolean;
+  points: Position[];
+};
+
+export type TerrainContours = {
+  interval: number;
+  lines: TerrainLine[];
 };
 
 export type Geography = {
   land: FeatureCollection;
   lakes: FeatureCollection;
   countries: FeatureCollection;
-  terrain?: TerrainShade | null;
+  terrain?: TerrainContours | null;
+  water?: FeatureCollection | null;
+  shoreLand?: FeatureCollection | null;
 };
 
 export type PlaceDraft = {

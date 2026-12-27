@@ -1,4 +1,4 @@
-import type { TerrainShade } from "./types";
+import type { TerrainContours, TerrainLine } from "./types";
 
 const USGS_EXPORT =
   "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage";
@@ -13,17 +13,29 @@ type ElevationGrid = {
   values: Float32Array;
 };
 
-export async function loadTerrainShade(
+type Segment = {
+  a: string;
+  b: string;
+  ax: number;
+  ay: number;
+  bx: number;
+  by: number;
+};
+
+export function frameInUnitedStates(west: number, south: number, east: number, north: number): boolean {
+  return south >= 24 && north <= 50 && west >= -125 && east <= -66;
+}
+
+export async function loadTerrainContours(
   west: number,
   south: number,
   east: number,
   north: number,
   viewWidth: number,
   viewHeight: number,
-  invert: (x: number, y: number) => [number, number] | null,
-): Promise<TerrainShade | null> {
+): Promise<TerrainContours | null> {
   if (!(east > west) || !(north > south)) return null;
-  if (south < 24 || north > 50 || west < -125 || east > -66) return null;
+  if (!frameInUnitedStates(west, south, east, north)) return null;
 
   const padLng = (east - west) * 0.04;
   const padLat = (north - south) * 0.04;
@@ -33,53 +45,417 @@ export async function loadTerrainShade(
     east: east + padLng,
     north: north + padLat,
   };
-  const sampleW = clampSize(Math.round(viewWidth * 0.4), 180, 320);
-  const sampleH = clampSize(Math.round(viewHeight * 0.4), 180, 320);
+  // Multiples of the 128px tile size. Other sizes have come back with empty tiles.
+  const sampleW = viewWidth >= 700 ? 256 : 128;
+  const sampleH = viewHeight >= 700 ? 256 : 128;
   const grid = await fetchElevation(request, sampleW, sampleH);
   if (!grid) return null;
-  const shade = hillshade(grid);
-  const warped = warpShade(grid, shade, viewWidth, viewHeight, invert);
-  return { href: pngDataUrl(warped, viewWidth, viewHeight) };
+  const interval = chooseInterval(grid, viewWidth, viewHeight);
+  const lines = traceContours(grid, interval);
+  if (lines.length === 0) return null;
+  return { interval, lines };
 }
 
-function warpShade(
-  grid: ElevationGrid,
-  shade: Uint8Array,
-  viewWidth: number,
-  viewHeight: number,
-  invert: (x: number, y: number) => [number, number] | null,
-): Uint8Array {
-  const out = new Uint8Array(viewWidth * viewHeight);
-  const lngSpan = grid.east - grid.west;
-  const latSpan = grid.north - grid.south;
-  for (let y = 0; y < viewHeight; y++) {
-    for (let x = 0; x < viewWidth; x++) {
-      const point = invert(x + 0.5, y + 0.5);
-      if (!point) {
-        out[y * viewWidth + x] = 230;
-        continue;
-      }
-      const gx = ((point[0] - grid.west) / lngSpan) * (grid.width - 1);
-      const gy = ((grid.north - point[1]) / latSpan) * (grid.height - 1);
-      out[y * viewWidth + x] = sampleShade(shade, grid.width, grid.height, gx, gy);
+export function contourPath(
+  line: TerrainLine,
+  project: (lng: number, lat: number) => [number, number] | null,
+): string | null {
+  const projected: Array<[number, number]> = [];
+  for (const [lng, lat] of line.points) {
+    const point = project(lng, lat);
+    if (!point) {
+      if (projected.length >= 2) break;
+      projected.length = 0;
+      continue;
+    }
+    projected.push(point);
+  }
+  if (projected.length < 2) return null;
+  const smoothed = chaikin(projected, 2);
+  const simplified = simplify(smoothed, 0.7);
+  if (simplified.length < 2) return null;
+  if (tooSmall(simplified)) return null;
+  return polylinePath(simplified);
+}
+
+function chooseInterval(grid: ElevationGrid, viewWidth: number, viewHeight: number): number {
+  const samples: number[] = [];
+  for (const value of grid.values) {
+    if (Number.isFinite(value) && value > -500) samples.push(value);
+  }
+  samples.sort((a, b) => a - b);
+  const low = samples[Math.floor(samples.length * 0.08)] ?? 0;
+  const high = samples[Math.floor(samples.length * 0.96)] ?? low + 100;
+  const relief = Math.max(40, high - low);
+  const candidates = [20, 40, 50, 80, 100, 200, 250, 400, 500, 1000];
+  const target = relief / 13;
+  let interval = candidates[0];
+  let best = Infinity;
+  for (const candidate of candidates) {
+    const score = Math.abs(candidate - target);
+    if (score < best) {
+      best = score;
+      interval = candidate;
     }
   }
-  return out;
+
+  const midLat = ((grid.south + grid.north) / 2) * (Math.PI / 180);
+  const metersX = ((grid.east - grid.west) * 111320 * Math.cos(midLat)) / Math.max(1, grid.width - 1);
+  const metersY = ((grid.north - grid.south) * 110540) / Math.max(1, grid.height - 1);
+  const pxX = viewWidth / Math.max(1, grid.width - 1);
+  const pxY = viewHeight / Math.max(1, grid.height - 1);
+  const spacings: number[] = [];
+  for (let y = 1; y < grid.height - 1; y += 2) {
+    for (let x = 1; x < grid.width - 1; x += 2) {
+      const z = grid.values[y * grid.width + x];
+      const zr = grid.values[y * grid.width + x + 1];
+      const zd = grid.values[(y + 1) * grid.width + x];
+      if (![z, zr, zd].every((value) => Number.isFinite(value) && value > -500)) continue;
+      const slope = Math.hypot((zr - z) / metersX, (zd - z) / metersY);
+      if (slope < 0.04) continue;
+      const spacingM = interval / slope;
+      const spacingPx = spacingM / Math.max(metersX / pxX, metersY / pxY);
+      spacings.push(spacingPx);
+    }
+  }
+  spacings.sort((a, b) => a - b);
+  const tight = spacings[Math.floor(spacings.length * 0.18)];
+  if (tight !== undefined && tight < 8) {
+    const next = candidates.find((candidate) => candidate > interval);
+    if (next) interval = next;
+  }
+  if (tight !== undefined && tight < 5) {
+    const next = candidates.find((candidate) => candidate > interval);
+    if (next) interval = next;
+  }
+  return interval;
 }
 
-function sampleShade(shade: Uint8Array, width: number, height: number, x: number, y: number): number {
-  if (x < 0 || y < 0 || x > width - 1 || y > height - 1) return 230;
-  const x0 = Math.floor(x);
-  const y0 = Math.floor(y);
-  const x1 = Math.min(width - 1, x0 + 1);
-  const y1 = Math.min(height - 1, y0 + 1);
-  const tx = x - x0;
-  const ty = y - y0;
-  const a = shade[y0 * width + x0];
-  const b = shade[y0 * width + x1];
-  const c = shade[y1 * width + x0];
-  const d = shade[y1 * width + x1];
-  return Math.round(a * (1 - tx) * (1 - ty) + b * tx * (1 - ty) + c * (1 - tx) * ty + d * tx * ty);
+function traceContours(grid: ElevationGrid, interval: number): TerrainLine[] {
+  const lines: TerrainLine[] = [];
+  let min = Infinity;
+  let max = -Infinity;
+  for (const value of grid.values) {
+    if (!Number.isFinite(value) || value < -500) continue;
+    if (value < min) min = value;
+    if (value > max) max = value;
+  }
+  if (!(max > min)) return lines;
+  const start = Math.max(interval, Math.ceil(min / interval) * interval);
+  const indexStep = interval * 5;
+  let levels = 0;
+  for (let elevation = start; elevation <= max && levels < 48; elevation += interval) {
+    levels += 1;
+    const segments = marchingSquares(grid, elevation);
+    for (const points of stitch(segments)) {
+      if (points.length < 2) continue;
+      lines.push({
+        elevation,
+        index: Math.abs(elevation / indexStep - Math.round(elevation / indexStep)) < 1e-6,
+        points,
+      });
+    }
+  }
+  return lines;
+}
+
+function marchingSquares(grid: ElevationGrid, elevation: number): Segment[] {
+  const segments: Segment[] = [];
+  const { width, height } = grid;
+  for (let y = 0; y < height - 1; y++) {
+    for (let x = 0; x < width - 1; x++) {
+      const z0 = sample(grid, x, y);
+      const z1 = sample(grid, x + 1, y);
+      const z2 = sample(grid, x + 1, y + 1);
+      const z3 = sample(grid, x, y + 1);
+      if (z0 == null || z1 == null || z2 == null || z3 == null) continue;
+      let code = 0;
+      if (z0 >= elevation) code |= 1;
+      if (z1 >= elevation) code |= 2;
+      if (z2 >= elevation) code |= 4;
+      if (z3 >= elevation) code |= 8;
+      if (code === 0 || code === 15) continue;
+      const bottom = lerpEdge(grid, x, y, x + 1, y, z0, z1, elevation);
+      const right = lerpEdge(grid, x + 1, y, x + 1, y + 1, z1, z2, elevation);
+      const top = lerpEdge(grid, x, y + 1, x + 1, y + 1, z3, z2, elevation);
+      const left = lerpEdge(grid, x, y, x, y + 1, z0, z3, elevation);
+      const edges = caseEdges(code, z0, z1, z2, z3, elevation);
+      for (const [from, to] of edges) {
+        const start = edgePoint(from, bottom, right, top, left);
+        const end = edgePoint(to, bottom, right, top, left);
+        segments.push({
+          a: edgeKey(from, x, y),
+          b: edgeKey(to, x, y),
+          ax: start[0],
+          ay: start[1],
+          bx: end[0],
+          by: end[1],
+        });
+      }
+    }
+  }
+  return segments;
+}
+
+function caseEdges(
+  code: number,
+  z0: number,
+  z1: number,
+  z2: number,
+  z3: number,
+  elevation: number,
+): Array<[number, number]> {
+  switch (code) {
+    case 1:
+    case 14:
+      return [[3, 0]];
+    case 2:
+    case 13:
+      return [[0, 1]];
+    case 3:
+    case 12:
+      return [[3, 1]];
+    case 4:
+    case 11:
+      return [[1, 2]];
+    case 6:
+    case 9:
+      return [[0, 2]];
+    case 7:
+    case 8:
+      return [[3, 2]];
+    case 5: {
+      const center = (z0 + z1 + z2 + z3) / 4;
+      return center >= elevation ? [[3, 2], [0, 1]] : [[3, 0], [1, 2]];
+    }
+    case 10: {
+      const center = (z0 + z1 + z2 + z3) / 4;
+      return center >= elevation ? [[3, 0], [1, 2]] : [[0, 1], [3, 2]];
+    }
+    default:
+      return [];
+  }
+}
+
+function edgePoint(
+  edge: number,
+  bottom: [number, number],
+  right: [number, number],
+  top: [number, number],
+  left: [number, number],
+): [number, number] {
+  switch (edge) {
+    case 0:
+      return bottom;
+    case 1:
+      return right;
+    case 2:
+      return top;
+    case 3:
+      return left;
+    default:
+      return bottom;
+  }
+}
+
+function edgeKey(edge: number, x: number, y: number): string {
+  switch (edge) {
+    case 0:
+      return `h:${x}:${y}`;
+    case 1:
+      return `v:${x + 1}:${y}`;
+    case 2:
+      return `h:${x}:${y + 1}`;
+    case 3:
+      return `v:${x}:${y}`;
+    default:
+      return `h:${x}:${y}`;
+  }
+}
+
+function lerpEdge(
+  grid: ElevationGrid,
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+  z0: number,
+  z1: number,
+  elevation: number,
+): [number, number] {
+  const span = z1 - z0;
+  const t = span === 0 ? 0.5 : (elevation - z0) / span;
+  const clamped = Math.max(0, Math.min(1, t));
+  const gx = x0 + (x1 - x0) * clamped;
+  const gy = y0 + (y1 - y0) * clamped;
+  const lng = grid.west + (gx / Math.max(1, grid.width - 1)) * (grid.east - grid.west);
+  const lat = grid.north - (gy / Math.max(1, grid.height - 1)) * (grid.north - grid.south);
+  return [lng, lat];
+}
+
+function stitch(segments: Segment[]): Array<Array<[number, number]>> {
+  const unused = new Set(segments.map((_, index) => index));
+  const byEdge = new Map<string, number[]>();
+  segments.forEach((segment, index) => {
+    for (const key of [segment.a, segment.b]) {
+      const list = byEdge.get(key);
+      if (list) list.push(index);
+      else byEdge.set(key, [index]);
+    }
+  });
+  const lines: Array<Array<[number, number]>> = [];
+  while (unused.size > 0) {
+    const startIndex = unused.values().next().value;
+    if (startIndex === undefined) break;
+    unused.delete(startIndex);
+    const start = segments[startIndex];
+    const points: Array<[number, number]> = [
+      [start.ax, start.ay],
+      [start.bx, start.by],
+    ];
+    let head = start.a;
+    let tail = start.b;
+    let grew = true;
+    while (grew) {
+      grew = false;
+      const nextTail = nextSegment(byEdge, unused, tail);
+      if (nextTail !== null) {
+        const segment = segments[nextTail];
+        unused.delete(nextTail);
+        if (segment.a === tail) {
+          points.push([segment.bx, segment.by]);
+          tail = segment.b;
+        } else {
+          points.push([segment.ax, segment.ay]);
+          tail = segment.a;
+        }
+        grew = true;
+      }
+      const nextHead = nextSegment(byEdge, unused, head);
+      if (nextHead !== null) {
+        const segment = segments[nextHead];
+        unused.delete(nextHead);
+        if (segment.a === head) {
+          points.unshift([segment.bx, segment.by]);
+          head = segment.b;
+        } else {
+          points.unshift([segment.ax, segment.ay]);
+          head = segment.a;
+        }
+        grew = true;
+      }
+    }
+    lines.push(points);
+  }
+  return lines;
+}
+
+function nextSegment(byEdge: Map<string, number[]>, unused: Set<number>, key: string): number | null {
+  const list = byEdge.get(key);
+  if (!list) return null;
+  for (const index of list) {
+    if (unused.has(index)) return index;
+  }
+  return null;
+}
+
+function chaikin(points: Array<[number, number]>, iterations: number): Array<[number, number]> {
+  let current = points;
+  const closed =
+    points.length > 3 &&
+    Math.hypot(points[0][0] - points[points.length - 1][0], points[0][1] - points[points.length - 1][1]) < 0.8;
+  for (let step = 0; step < iterations; step++) {
+    if (current.length < 3) break;
+    const next: Array<[number, number]> = [];
+    const last = closed ? current.length : current.length - 1;
+    if (!closed) next.push(current[0]);
+    for (let i = 0; i < last; i++) {
+      const a = current[i];
+      const b = current[(i + 1) % current.length];
+      next.push([a[0] * 0.75 + b[0] * 0.25, a[1] * 0.75 + b[1] * 0.25]);
+      next.push([a[0] * 0.25 + b[0] * 0.75, a[1] * 0.25 + b[1] * 0.75]);
+    }
+    if (!closed) next.push(current[current.length - 1]);
+    else next.push(next[0]);
+    current = next;
+  }
+  return current;
+}
+
+function simplify(points: Array<[number, number]>, epsilon: number): Array<[number, number]> {
+  if (points.length <= 2) return points;
+  const closed =
+    points.length > 3 &&
+    Math.hypot(points[0][0] - points[points.length - 1][0], points[0][1] - points[points.length - 1][1]) < 0.8;
+  if (closed) {
+    const open = simplifyOpen(points.slice(0, -1), epsilon);
+    if (open.length < 3) return points.slice(0, 3);
+    return [...open, open[0]];
+  }
+  return simplifyOpen(points, epsilon);
+}
+
+function simplifyOpen(points: Array<[number, number]>, epsilon: number): Array<[number, number]> {
+  if (points.length <= 2) return points;
+  const keep = new Uint8Array(points.length);
+  keep[0] = 1;
+  keep[points.length - 1] = 1;
+  const stack: Array<[number, number]> = [[0, points.length - 1]];
+  while (stack.length > 0) {
+    const span = stack.pop();
+    if (!span) break;
+    const [start, end] = span;
+    let farthest = 0;
+    let index = start;
+    const ax = points[start][0];
+    const ay = points[start][1];
+    const bx = points[end][0];
+    const by = points[end][1];
+    const dx = bx - ax;
+    const dy = by - ay;
+    const length = Math.hypot(dx, dy) || 1;
+    for (let i = start + 1; i < end; i++) {
+      const distance = Math.abs(dy * points[i][0] - dx * points[i][1] + bx * ay - by * ax) / length;
+      if (distance > farthest) {
+        farthest = distance;
+        index = i;
+      }
+    }
+    if (farthest > epsilon) {
+      keep[index] = 1;
+      stack.push([start, index], [index, end]);
+    }
+  }
+  return points.filter((_, index) => keep[index] === 1);
+}
+
+function tooSmall(points: Array<[number, number]>): boolean {
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  let length = 0;
+  for (let i = 0; i < points.length; i++) {
+    const [x, y] = points[i];
+    if (x < minX) minX = x;
+    if (y < minY) minY = y;
+    if (x > maxX) maxX = x;
+    if (y > maxY) maxY = y;
+    if (i > 0) length += Math.hypot(x - points[i - 1][0], y - points[i - 1][1]);
+  }
+  const closed = Math.hypot(points[0][0] - points[points.length - 1][0], points[0][1] - points[points.length - 1][1]) < 1.2;
+  if (closed && (length < 22 || Math.hypot(maxX - minX, maxY - minY) < 9)) return true;
+  return length < 8;
+}
+
+function polylinePath(points: Array<[number, number]>): string {
+  return points
+    .map((point, index) => `${index === 0 ? "M" : "L"}${round(point[0])} ${round(point[1])}`)
+    .join("");
+}
+
+function round(value: number): string {
+  return String(Math.round(value * 10) / 10);
 }
 
 async function fetchElevation(
@@ -98,7 +474,7 @@ async function fetchElevation(
     f: "image",
   });
   let response: Response | null = null;
-  for (let attempt = 0; attempt < 2; attempt++) {
+  for (let attempt = 0; attempt < 3; attempt++) {
     try {
       response = await fetch(`${USGS_EXPORT}?${params.toString()}`, { signal: AbortSignal.timeout(45000) });
       if (response.ok) break;
@@ -145,13 +521,18 @@ function readFloatTiff(buffer: ArrayBuffer, expectW: number, expectH: number): F
     return null;
   }
   const values = new Float32Array(width * height);
+  values.fill(Number.NaN);
   const tileWidth = tagNumber(tags, 322, little);
   const tileHeight = tagNumber(tags, 323, little);
   if (tileWidth && tileHeight) {
     const offsets = tagNumbers(view, tags, 324, little);
+    const byteCounts = tagNumbers(view, tags, 325, little);
     const tilesX = Math.ceil(width / tileWidth);
     if (!offsets) return null;
     for (let i = 0; i < offsets.length; i++) {
+      const offset = offsets[i];
+      const byteCount = byteCounts?.[i] ?? tileWidth * tileHeight * 4;
+      if (!offset || byteCount < tileWidth * tileHeight * 4) continue;
       const originX = (i % tilesX) * tileWidth;
       const originY = Math.floor(i / tilesX) * tileHeight;
       for (let row = 0; row < tileHeight; row++) {
@@ -160,9 +541,9 @@ function readFloatTiff(buffer: ArrayBuffer, expectW: number, expectH: number): F
         for (let col = 0; col < tileWidth; col++) {
           const x = originX + col;
           if (x >= width) break;
-          const at = offsets[i] + (row * tileWidth + col) * 4;
+          const at = offset + (row * tileWidth + col) * 4;
           if (at + 4 > view.byteLength) return null;
-          values[y * width + x] = view.getFloat32(at, little);
+          values[y * width + x] = saneElevation(view.getFloat32(at, little));
         }
       }
     }
@@ -173,7 +554,7 @@ function readFloatTiff(buffer: ArrayBuffer, expectW: number, expectH: number): F
   for (let i = 0; i < values.length; i++) {
     const at = stripOffset + i * 4;
     if (at + 4 > view.byteLength) return null;
-    values[i] = view.getFloat32(at, little);
+    values[i] = saneElevation(view.getFloat32(at, little));
   }
   return values;
 }
@@ -208,156 +589,14 @@ function tagNumbers(
   return out;
 }
 
-function hillshade(grid: ElevationGrid): Uint8Array {
-  const { width, height, values, west, east, south, north } = grid;
-  const out = new Uint8Array(width * height);
-  const midLat = ((south + north) / 2) * (Math.PI / 180);
-  const dx = (((east - west) / Math.max(1, width - 1)) * 111320 * Math.cos(midLat));
-  const dy = ((north - south) / Math.max(1, height - 1)) * 110540;
-  const azimuth = (315 * Math.PI) / 180;
-  const altitude = (42 * Math.PI) / 180;
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      const z = sample(values, width, height, x, y);
-      if (z == null) {
-        out[y * width + x] = 230;
-        continue;
-      }
-      const zl = sample(values, width, height, x - 1, y) ?? z;
-      const zr = sample(values, width, height, x + 1, y) ?? z;
-      const zu = sample(values, width, height, x, y - 1) ?? z;
-      const zd = sample(values, width, height, x, y + 1) ?? z;
-      const dzdx = (zr - zl) / (2 * dx);
-      const dzdy = (zu - zd) / (2 * dy);
-      const slope = Math.atan(Math.hypot(dzdx, dzdy));
-      const aspect = Math.atan2(dzdy, -dzdx);
-      const lit =
-        Math.sin(altitude) * Math.cos(slope) +
-        Math.cos(altitude) * Math.sin(slope) * Math.cos(azimuth - aspect);
-      const shade = Math.max(0, Math.min(1, lit));
-      out[y * width + x] = Math.round(196 + shade * 42);
-    }
-  }
-  return out;
-}
-
-function sample(values: Float32Array, width: number, height: number, x: number, y: number): number | null {
-  const xx = Math.max(0, Math.min(width - 1, x));
-  const yy = Math.max(0, Math.min(height - 1, y));
-  const value = values[yy * width + xx];
-  if (!Number.isFinite(value) || value < -500) return null;
+function sample(grid: ElevationGrid, x: number, y: number): number | null {
+  const value = grid.values[y * grid.width + x];
+  if (!Number.isFinite(value) || value < -500 || value > 9000) return null;
   return value;
 }
 
-function pngDataUrl(gray: Uint8Array, width: number, height: number): string {
-  const raw = new Uint8Array((width + 1) * height);
-  for (let y = 0; y < height; y++) {
-    raw[y * (width + 1)] = 0;
-    raw.set(gray.subarray(y * width, y * width + width), y * (width + 1) + 1);
-  }
-  const png = encodePng(raw, width, height);
-  return `data:image/png;base64,${base64(png)}`;
+function saneElevation(value: number): number {
+  if (!Number.isFinite(value) || value < -500 || value > 9000) return Number.NaN;
+  return value;
 }
 
-function encodePng(raw: Uint8Array, width: number, height: number): Uint8Array {
-  const signature = Uint8Array.of(137, 80, 78, 71, 13, 10, 26, 10);
-  const ihdr = new Uint8Array(13);
-  const ihdrView = new DataView(ihdr.buffer);
-  ihdrView.setUint32(0, width);
-  ihdrView.setUint32(4, height);
-  ihdr[8] = 8;
-  ihdr[9] = 0;
-  const idat = zlibStore(raw);
-  const parts = [signature, chunk("IHDR", ihdr), chunk("IDAT", idat), chunk("IEND", new Uint8Array())];
-  const total = parts.reduce((sum, part) => sum + part.length, 0);
-  const out = new Uint8Array(total);
-  let offset = 0;
-  for (const part of parts) {
-    out.set(part, offset);
-    offset += part.length;
-  }
-  return out;
-}
-
-function chunk(type: string, data: Uint8Array): Uint8Array {
-  const out = new Uint8Array(12 + data.length);
-  const view = new DataView(out.buffer);
-  view.setUint32(0, data.length);
-  out[4] = type.charCodeAt(0);
-  out[5] = type.charCodeAt(1);
-  out[6] = type.charCodeAt(2);
-  out[7] = type.charCodeAt(3);
-  out.set(data, 8);
-  view.setUint32(8 + data.length, crc32(out.subarray(4, 8 + data.length)));
-  return out;
-}
-
-function zlibStore(data: Uint8Array): Uint8Array {
-  const blocks: Uint8Array[] = [Uint8Array.of(0x78, 0x01)];
-  let offset = 0;
-  while (offset < data.length) {
-    const size = Math.min(65535, data.length - offset);
-    const last = offset + size >= data.length;
-    const block = new Uint8Array(5 + size);
-    block[0] = last ? 1 : 0;
-    block[1] = size & 0xff;
-    block[2] = size >>> 8;
-    const nlen = ~size & 0xffff;
-    block[3] = nlen & 0xff;
-    block[4] = nlen >>> 8;
-    block.set(data.subarray(offset, offset + size), 5);
-    blocks.push(block);
-    offset += size;
-  }
-  const adler = adler32(data);
-  const tail = new Uint8Array(4);
-  new DataView(tail.buffer).setUint32(0, adler);
-  blocks.push(tail);
-  const total = blocks.reduce((sum, part) => sum + part.length, 0);
-  const out = new Uint8Array(total);
-  let cursor = 0;
-  for (const part of blocks) {
-    out.set(part, cursor);
-    cursor += part.length;
-  }
-  return out;
-}
-
-function crc32(data: Uint8Array): number {
-  let crc = 0xffffffff;
-  for (const byte of data) {
-    crc ^= byte;
-    for (let i = 0; i < 8; i++) crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
-  }
-  return (crc ^ 0xffffffff) >>> 0;
-}
-
-function adler32(data: Uint8Array): number {
-  let a = 1;
-  let b = 0;
-  for (const byte of data) {
-    a = (a + byte) % 65521;
-    b = (b + a) % 65521;
-  }
-  return ((b << 16) | a) >>> 0;
-}
-
-function base64(data: Uint8Array): string {
-  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-  let out = "";
-  for (let i = 0; i < data.length; i += 3) {
-    const a = data[i];
-    const b = i + 1 < data.length ? data[i + 1] : 0;
-    const c = i + 2 < data.length ? data[i + 2] : 0;
-    const triple = (a << 16) | (b << 8) | c;
-    out += alphabet[(triple >> 18) & 63];
-    out += alphabet[(triple >> 12) & 63];
-    out += i + 1 < data.length ? alphabet[(triple >> 6) & 63] : "=";
-    out += i + 2 < data.length ? alphabet[triple & 63] : "=";
-  }
-  return out;
-}
-
-function clampSize(value: number, min: number, max: number): number {
-  return Math.max(min, Math.min(max, value));
-}

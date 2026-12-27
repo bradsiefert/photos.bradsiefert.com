@@ -21,4 +21,4 @@ These copies were simplified once for this tool:
 
 Country outlines use the same simplification. The renderer draws the country that holds the places, so a coast and a border both read as the edge of the gray shape.
 
-Inland frames can also draw terrain. The elevation comes from the USGS 3D Elevation Program, requested for the visible frame from the National Map. USGS 3DEP data are in the public domain. The tool turns that elevation into a quiet gray hillshade and embeds it in the SVG. There are no map tiles and no place-name layers.
+US frames can also draw terrain and a finer shoreline. Elevation comes from the USGS 3D Elevation Program, requested for the visible frame from the National Map. The tool traces that elevation into thin contour lines. Shorelines and lakes come from the USGS National Hydrography Dataset, also requested for the visible frame. USGS 3DEP and NHD data are in the public domain. There are no map tiles and no place-name layers.
