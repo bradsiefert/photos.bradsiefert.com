@@ -14,9 +14,9 @@
   "showRoute": false,
   "badge": "catalina-island",
   "locatorRegion": "California",
-  "extent": [-118.605, 33.318, -118.312, 33.478],
-  "inset": 58,
-  "mapDx": -78,
+  "extent": [-118.628, 33.286, -118.286, 33.494],
+  "inset": 78,
+  "mapDx": -64,
   "showLand": true,
   "showLakes": true,
   "showTerrain": true,
@@ -43,7 +43,7 @@
       "lat": 33.4048,
       "lng": -118.4158,
       "mark": "dot",
-      "labelAnchor": "n",
+      "labelAnchor": "e",
       "role": "stop"
     },
     {

@@ -501,6 +501,19 @@ function placeMarks(
   return placed;
 }
 
+function nearerOtherDot(
+  box: LabelBox,
+  x: number,
+  y: number,
+  id: string,
+  dots: Array<{ id: string; x: number; y: number; r: number }>,
+): boolean {
+  const cx = box.x + box.width / 2;
+  const cy = box.y + box.height / 2;
+  const own = Math.hypot(cx - x, cy - y);
+  return dots.some((dot) => dot.id !== id && Math.hypot(cx - dot.x, cy - dot.y) + 8 < own);
+}
+
 function chooseLabel(
   location: Location,
   x: number,
@@ -524,6 +537,7 @@ function chooseLabel(
     if (!labelInsideCircle(box, layout)) continue;
     if (boxes.some((other) => boxesOverlap(box, other))) continue;
     if (dots.some((dot) => dot.id !== location.id && boxHitsCircle(box, dot.x, dot.y, dot.r + 4))) continue;
+    if (nearerOtherDot(box, x, y, location.id, dots)) continue;
     const surface = labelSurface(box, layout, geography);
     if (surface === "mixed") {
       mixed ??= candidate;

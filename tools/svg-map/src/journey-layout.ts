@@ -52,6 +52,7 @@ export function journeyLayoutIssues(svg: string): string[] {
   for (const label of labels) {
     if (map && !boxInsideCircle(label, map, 8)) issues.push(`label outside the frame: ${label.name}`);
     if (dots.some((dot) => boxHitsCircle(label, dot))) issues.push(`label overlaps a dot: ${label.name}`);
+    if (labelNearerOtherDot(label, dots)) issues.push(`label is nearer another dot: ${label.name}`);
     if (route.some((point) => pointInBox(point, label, 6))) issues.push(`label overlaps the route: ${label.name}`);
   }
   for (let i = 0; i < labels.length; i++) {
@@ -85,6 +86,9 @@ export function journeyLayoutIssues(svg: string): string[] {
     if (svg.includes('data-coast="ocean"') && landHitsRect(svg, card, "journey-land")) {
       issues.push("card overlaps the landmass");
     }
+  }
+  if (map && svg.includes('data-coast="ocean"') && landOutsideMargin(svg, map, 16)) {
+    issues.push("landmass lacks a margin inside the circle");
   }
   return issues;
 }
@@ -182,6 +186,27 @@ function circlesOverlap(a: Circle, b: Circle): boolean {
   const dx = a.cx - b.cx;
   const dy = a.cy - b.cy;
   return dx * dx + dy * dy < (a.r + b.r) * (a.r + b.r);
+}
+
+function labelNearerOtherDot(label: Box, dots: Circle[]): boolean {
+  if (dots.length < 2) return false;
+  const cx = label.x + label.width / 2;
+  const cy = label.y + label.height / 2;
+  const distances = dots.map((dot) => Math.hypot(cx - dot.cx, cy - dot.cy)).sort((a, b) => a - b);
+  return distances[1] - distances[0] < 8;
+}
+
+function landOutsideMargin(svg: string, circle: Circle, margin: number): boolean {
+  const limit = (circle.r - margin) * (circle.r - margin);
+  for (const match of svg.matchAll(/<path class="journey-land" d="([^"]+)"/g)) {
+    const nums = [...match[1].matchAll(/-?\d+(?:\.\d+)?/g)].map((item) => Number(item[0]));
+    for (let i = 0; i + 1 < nums.length; i += 2) {
+      const dx = nums[i] - circle.cx;
+      const dy = nums[i + 1] - circle.cy;
+      if (dx * dx + dy * dy > limit) return true;
+    }
+  }
+  return false;
 }
 
 function landHitsCircle(svg: string, circle: Circle, className: string): boolean {
