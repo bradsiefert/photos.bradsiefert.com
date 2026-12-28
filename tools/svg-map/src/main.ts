@@ -9,7 +9,8 @@ import parkRaw from "../data/grand-teton-boundary.geojson?raw";
 import landRaw from "../data/land.geojson?raw";
 import lakesRaw from "../data/lakes.geojson?raw";
 import countriesRaw from "../data/countries.geojson?raw";
-import { defaultAnimation, defaultLook, normalizeDocument, serializeDocument, slugify, uniqueId } from "./document";
+import { defaultAnimation, defaultLook, freshMapId, normalizeDocument, serializeDocument, slugify, uniqueId } from "./document";
+import { entryFromDocument, loadLibrary, saveLibrary, seedLibrary, uniqueLibraryId, type MapLibrary } from "./library";
 import { parsePlaceLines } from "./parse";
 import {
   cachedRoadLegsCover,
@@ -33,8 +34,11 @@ const geography: Geography = {
   locator,
 };
 
-let doc = journeyDocument(normalizeDocument(tetonDocument));
+let library: MapLibrary = loadLibrary() ?? seedLibrary([tetonDocument, sedonaDocument, catalinaDocument]);
+let doc = journeyDocument(library.maps.find((map) => map.id === library.activeId)?.document ?? normalizeDocument(tetonDocument));
 let selectedId: string | null = null;
+let persistTimer = 0;
+let toolDark = localStorage.getItem("svg-map-tool-theme") === "dark";
 let terrainToken = 0;
 let terrainKey = "";
 let terrainLoading = false;
@@ -61,7 +65,12 @@ const roadCache = new Map<
   }
 >();
 
+const nameInput = requiredInput("map-name");
 const titleInput = requiredInput("map-title");
+const motionInput = requiredSelect("map-motion");
+const mapSearch = requiredInput("map-search");
+const mapList = requiredElement("map-list");
+const exportMotion = requiredElement("export-motion");
 const datesInput = requiredInput("map-dates");
 const metricsInput = requiredTextArea("map-metrics");
 const badgeInput = requiredSelect("map-badge");
@@ -75,7 +84,6 @@ const status = requiredElement("map-status");
 const retryRoads = requiredElement("retry-roads");
 const preview = requiredElement("map-preview");
 const journalPick = requiredSelect("journal-pick");
-const exportAnimated = requiredCheckbox("export-animated");
 const snippetVue = requiredTextArea("snippet-vue");
 const snippetReact = requiredTextArea("snippet-react");
 const dialHost = requiredElement("dial-root");
@@ -83,7 +91,7 @@ const dialHost = requiredElement("dial-root");
 const dialRoot = createDialRoot({
   target: dialHost,
   mode: "inline",
-  theme: "light",
+  theme: toolDark ? "dark" : "light",
   defaultOpen: true,
   productionEnabled: true,
 });
@@ -95,19 +103,73 @@ dial.subscribe((values) => {
   applyDial(values as Record<string, Record<string, string | number | boolean>>);
 });
 
-requiredElement("load-teton").addEventListener("click", () => loadSample(tetonDocument, "Loaded Grand Teton."));
-requiredElement("load-sedona").addEventListener("click", () => loadSample(sedonaDocument, "Loaded Sedona."));
-requiredElement("load-catalina").addEventListener("click", () => loadSample(catalinaDocument, "Loaded Catalina Island."));
+requiredElement("tool-theme").addEventListener("click", () => {
+  toolDark = !toolDark;
+  applyToolTheme();
+});
+requiredElement("load-teton").addEventListener("click", () => openSample(tetonDocument, "Loaded Grand Teton."));
+requiredElement("load-sedona").addEventListener("click", () => openSample(sedonaDocument, "Loaded Sedona."));
+requiredElement("load-catalina").addEventListener("click", () => openSample(catalinaDocument, "Loaded Catalina Island."));
 requiredElement("new-map").addEventListener("click", () => {
-  doc = journeyDocument(normalizeDocument({ title: "Untitled journey", composition: "journey", locations: [] }));
-  selectedId = null;
-  syncForm();
-  syncDial();
-  paintLocations();
-  updateSnippets();
-  void refreshTerrain();
-  void refreshRoads();
-  setStatus("Started a new journey.");
+  persistActive(true);
+  const created = journeyDocument(
+    normalizeDocument({
+      id: freshMapId(new Set(library.maps.map((map) => map.id))),
+      name: "Untitled journey",
+      title: "Untitled journey",
+      composition: "journey",
+      motion: "static",
+      locations: [],
+    }),
+  );
+  library.maps.unshift(entryFromDocument(created));
+  switchTo(created.id, "Started a new journey.");
+});
+requiredElement("duplicate-map").addEventListener("click", () => {
+  persistActive(true);
+  const copy = journeyDocument(
+    normalizeDocument({
+      ...JSON.parse(serializeDocument(doc)),
+      id: freshMapId(new Set(library.maps.map((map) => map.id))),
+      name: `${doc.name} copy`,
+    }),
+  );
+  library.maps.unshift(entryFromDocument(copy));
+  switchTo(copy.id, `Duplicated ${doc.name}.`);
+});
+requiredElement("rename-map").addEventListener("click", () => {
+  const next = window.prompt("Map name", doc.name);
+  if (next == null) return;
+  const name = next.trim();
+  if (!name) {
+    setStatus("A map needs a name.");
+    return;
+  }
+  doc.name = name;
+  nameInput.value = name;
+  persistActive(true);
+  paintMapList();
+  setStatus(`Renamed to ${name}.`);
+});
+requiredElement("delete-map").addEventListener("click", () => {
+  if (library.maps.length < 2) {
+    setStatus("Keep at least one map.");
+    return;
+  }
+  if (!window.confirm(`Delete ${doc.name}?`)) return;
+  library.maps = library.maps.filter((map) => map.id !== doc.id);
+  const next = library.maps[0];
+  switchTo(next.id, "Deleted the map.");
+});
+mapSearch.addEventListener("input", paintMapList);
+mapList.addEventListener("click", (event) => {
+  const target = event.target;
+  if (!(target instanceof Element)) return;
+  const row = target.closest<HTMLElement>("[data-map-id]");
+  const id = row?.dataset.mapId;
+  if (!id || id === doc.id) return;
+  persistActive(true);
+  switchTo(id, "Switched maps.");
 });
 requiredElement("save-map").addEventListener("click", () => {
   download(`${fileBase()}.json`, `${serializeDocument(doc)}\n`, "application/json");
@@ -117,7 +179,7 @@ requiredInput("open-map").addEventListener("change", (event) => {
   if (!(input instanceof HTMLInputElement) || !input.files?.[0]) return;
   const file = input.files[0];
   void file.text().then((text) => {
-    loadSample(JSON.parse(text), `Opened ${file.name}.`);
+    openImported(JSON.parse(text), `Opened ${file.name}.`);
     input.value = "";
   });
 });
@@ -185,11 +247,27 @@ requiredElement("export-journal").addEventListener("click", () => {
   void exportJournal();
 });
 
+nameInput.addEventListener("input", () => {
+  doc.name = nameInput.value;
+  persistActive();
+  paintMapList();
+});
 titleInput.addEventListener("input", () => {
+  const previous = doc.title;
   doc.title = titleInput.value;
-  doc.id = slugify(doc.title) || "map";
+  if (!doc.name.trim() || doc.name === previous) {
+    doc.name = doc.title;
+    nameInput.value = doc.name;
+  }
   paintPreview();
   updateSnippets();
+});
+motionInput.addEventListener("change", () => {
+  doc.motion = motionInput.value === "animated" ? "animated" : "static";
+  previewAnimated = doc.motion === "animated";
+  paintPreview();
+  updateSnippets();
+  paintMapList();
 });
 datesInput.addEventListener("input", () => {
   setDates(datesInput.value);
@@ -272,8 +350,10 @@ locationList.addEventListener("drop", (event) => {
   dragId = null;
 });
 
+previewAnimated = doc.motion === "animated";
 syncForm();
 paintLocations();
+paintMapList();
 void loadJournals();
 void refreshTerrain();
 void refreshRoads();
@@ -284,6 +364,10 @@ function dialConfig(current: MapDocument): DialConfig {
       zoom: [current.look.zoom, 0.6, 1.8, 0.05],
       x: [current.mapDx ?? 0, -120, 120, 1],
       y: [current.mapDy ?? 0, -80, 80, 1],
+    },
+    locator: {
+      show: current.look.showLocator,
+      zoom: [current.look.locatorZoom, 1, 8, 0.1],
     },
     contours: {
       detail: { type: "select", options: ["standard", "fine"], default: current.terrainDetail === "fine" ? "fine" : "standard" },
@@ -303,7 +387,6 @@ function dialConfig(current: MapDocument): DialConfig {
       path: { type: "select", options: ["roads", "curve"], default: current.look.routeMode },
     },
     pieces: {
-      locator: current.look.showLocator,
       card: current.look.showCard,
       badge: current.look.showBadge,
       theme: { type: "select", options: ["light", "dark"], default: current.theme === "dark" ? "dark" : "light" },
@@ -338,7 +421,8 @@ function applyDial(values: Record<string, Record<string, string | number | boole
     labelScale: dialNumber(values.marks.labels),
     routeWidth: dialNumber(values.route.weight),
     routeMode: values.route.path === "curve" ? "curve" : "roads",
-    showLocator: dialFlag(values.pieces.locator),
+    showLocator: dialFlag(values.locator.show),
+    locatorZoom: dialNumber(values.locator.zoom),
     showCard: dialFlag(values.pieces.card),
     showBadge: dialFlag(values.pieces.badge),
   };
@@ -368,12 +452,12 @@ function syncDial(): void {
   dial.updateConfig(dialConfig(doc));
   dial.setValues({
     frame: { zoom: doc.look.zoom, x: doc.mapDx ?? 0, y: doc.mapDy ?? 0 },
+    locator: { show: doc.look.showLocator, zoom: doc.look.locatorZoom },
     contours: { detail: doc.terrainDetail === "fine" ? "fine" : "standard", strength: doc.look.contourWidth },
     tone: { land: doc.look.landTone, water: doc.look.waterTone },
     marks: { dots: doc.look.dotScale, labels: doc.look.labelScale },
     route: { show: doc.showRoute, weight: doc.look.routeWidth, path: doc.look.routeMode },
     pieces: {
-      locator: doc.look.showLocator,
       card: doc.look.showCard,
       badge: doc.look.showBadge,
       theme: doc.theme === "dark" ? "dark" : "light",
@@ -389,18 +473,108 @@ function syncDial(): void {
   applyingDial = false;
 }
 
-function loadSample(value: unknown, message: string): void {
-  doc = journeyDocument(normalizeDocument(value));
+function openSample(value: unknown, message: string): void {
+  persistActive(true);
+  const opened = journeyDocument(normalizeDocument(value));
+  const existing = library.maps.find((map) => map.id === opened.id);
+  if (existing) {
+    switchTo(existing.id, message);
+    return;
+  }
+  library.maps.unshift(entryFromDocument(opened));
+  switchTo(opened.id, message);
+}
+
+function openImported(value: unknown, message: string): void {
+  persistActive(true);
+  const opened = journeyDocument(normalizeDocument(value));
+  opened.id = uniqueLibraryId(library, opened.id);
+  library.maps.unshift(entryFromDocument(opened));
+  switchTo(opened.id, message);
+}
+
+function switchTo(id: string, message: string): void {
+  const entry = library.maps.find((map) => map.id === id);
+  if (!entry) return;
+  library.activeId = id;
+  doc = journeyDocument(entry.document);
   selectedId = doc.locations[0]?.id ?? null;
-  previewAnimated = false;
+  previewAnimated = doc.motion === "animated";
   geography.park = doc.boundary === "grand-teton" ? grandTetonBoundary : null;
   syncForm();
   syncDial();
   paintLocations();
+  paintMapList();
   updateSnippets();
+  saveLibrary(library);
   void refreshTerrain();
   void refreshRoads();
   setStatus(message);
+}
+
+function persistActive(immediate = false): void {
+  const write = () => {
+    const updatedAt = new Date().toISOString();
+    doc.updatedAt = updatedAt;
+    const entry = entryFromDocument(doc, updatedAt);
+    const index = library.maps.findIndex((map) => map.id === doc.id);
+    if (index >= 0) library.maps[index] = entry;
+    else library.maps.unshift(entry);
+    library.activeId = doc.id;
+    saveLibrary(library);
+    paintMapList();
+  };
+  if (immediate) {
+    window.clearTimeout(persistTimer);
+    write();
+    return;
+  }
+  window.clearTimeout(persistTimer);
+  persistTimer = window.setTimeout(write, 200);
+}
+
+function paintMapList(): void {
+  const query = mapSearch.value.trim().toLowerCase();
+  mapList.replaceChildren();
+  for (const map of library.maps) {
+    const journal = map.document.journalSlug?.trim() || "No journal";
+    const motion = map.motion === "animated" ? "Animated" : "Static";
+    const haystack = `${map.name} ${journal} ${motion}`.toLowerCase();
+    if (query && !haystack.includes(query)) continue;
+    const row = document.createElement("button");
+    row.type = "button";
+    row.className = "map-list-row";
+    row.dataset.mapId = map.id;
+    row.setAttribute("role", "option");
+    if (map.id === doc.id) row.classList.add("map-list-row-active");
+    row.innerHTML = `
+      <span class="map-list-name">${escapeHtml(map.name)}</span>
+      <span class="map-list-meta">${escapeHtml(journal)}</span>
+      <span class="map-list-meta">${motion}</span>
+      <span class="map-list-meta">${escapeHtml(formatEdited(map.updatedAt))}</span>
+    `;
+    mapList.append(row);
+  }
+}
+
+function formatEdited(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "Edited";
+  return date.toLocaleString("en-US", {
+    timeZone: "America/Chicago",
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
+function applyToolTheme(): void {
+  document.body.classList.toggle("tool-dark", toolDark);
+  const button = requiredElement("tool-theme");
+  button.textContent = toolDark ? "Light tool" : "Dark tool";
+  localStorage.setItem("svg-map-tool-theme", toolDark ? "dark" : "light");
+  dialRoot.update({ theme: toolDark ? "dark" : "light" });
 }
 
 function journeyDocument(next: MapDocument): MapDocument {
@@ -416,7 +590,9 @@ function journeyDocument(next: MapDocument): MapDocument {
 }
 
 function syncForm(): void {
+  nameInput.value = doc.name;
   titleInput.value = doc.title;
+  motionInput.value = doc.motion;
   datesInput.value = doc.metrics.find((metric) => metric.label.toLowerCase() === "dates")?.value ?? "";
   metricsInput.value = doc.metrics
     .filter((metric) => metric.label.toLowerCase() !== "dates")
@@ -752,6 +928,7 @@ function paintPreview(): void {
   const node = preview.querySelector("svg");
   node?.addEventListener("click", onPreviewClick);
   preview.classList.toggle("map-preview-dark", doc.theme === "dark");
+  persistActive();
 }
 
 function journeySvg(theme: ThemeKind, animate: boolean): string {
@@ -803,7 +980,9 @@ async function exportJournal(): Promise<void> {
     setStatus("Pick a journal.");
     return;
   }
-  const statusResponse = await fetch(`/__svg-map/export-status?year=${encodeURIComponent(year)}&slug=${encodeURIComponent(slug)}`);
+  const statusResponse = await fetch(
+    `/__svg-map/export-status?year=${encodeURIComponent(year)}&slug=${encodeURIComponent(slug)}&map=${encodeURIComponent(doc.id)}`,
+  );
   const statusBody = (await statusResponse.json()) as { exists?: boolean; error?: string };
   if (!statusResponse.ok) {
     setStatus(statusBody.error ?? "Could not check that journal.");
@@ -811,7 +990,7 @@ async function exportJournal(): Promise<void> {
   }
   let overwrite = false;
   if (statusBody.exists) {
-    overwrite = window.confirm("That journal already has a map folder. Overwrite it?");
+    overwrite = window.confirm("That map already has an export folder. Overwrite it?");
     if (!overwrite) {
       setStatus("Export cancelled.");
       return;
@@ -822,14 +1001,14 @@ async function exportJournal(): Promise<void> {
     "journey-dark.svg": journeySvg("dark", false),
     "journey.json": `${serializeDocument({ ...doc, journalSlug: `${year}/${slug}` })}\n`,
   };
-  if (exportAnimated.checked) {
+  if (doc.motion === "animated") {
     files["journey-animated-light.svg"] = journeySvg("light", true);
     files["journey-animated-dark.svg"] = journeySvg("dark", true);
   }
   const response = await fetch("/__svg-map/export", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ year, slug, overwrite, files }),
+    body: JSON.stringify({ year, slug, map: doc.id, overwrite, files }),
   });
   const body = (await response.json()) as { folder?: string; error?: string };
   if (!response.ok) {
@@ -843,17 +1022,21 @@ async function exportJournal(): Promise<void> {
 
 function updateSnippets(): void {
   const [year, slug] = journalPick.value.split("/");
-  const folder = year && slug ? `/maps/${year}/${slug}` : "/maps/year/slug";
-  const animated = exportAnimated.checked;
+  const folder = year && slug ? `/maps/${year}/${slug}/${doc.id}` : `/maps/year/slug/${doc.id}`;
+  const animated = doc.motion === "animated";
   const light = animated ? "journey-animated-light.svg" : "journey-light.svg";
   const dark = animated ? "journey-animated-dark.svg" : "journey-dark.svg";
+  exportMotion.textContent = animated
+    ? "This map is animated. Export writes the static pair and the animated pair."
+    : "This map is static. Export writes the static pair only.";
   snippetVue.value = vueSnippet(folder, light, dark);
   snippetReact.value = reactSnippet(folder, light, dark);
 }
 
 function vueSnippet(folder: string, light: string, dark: string): string {
   const alt = escapeAttr(doc.title.trim() || "Map");
-  return `<img class="journey-map journey-map-light" src="${folder}/${light}" alt="${alt}" />
+  return `<!-- Paste directly below the hero image. -->
+<img class="journey-map journey-map-light" src="${folder}/${light}" alt="${alt}" />
 <img class="journey-map journey-map-dark" src="${folder}/${dark}" alt="${alt}" />
 
 <style>
@@ -866,7 +1049,8 @@ body[dark-mode] .journey-map-dark { display: block; }
 
 function reactSnippet(folder: string, light: string, dark: string): string {
   const alt = escapeAttr(doc.title.trim() || "Map");
-  return `<img className="journey-map journey-map-light" src="${folder}/${light}" alt="${alt}" />
+  return `{/* Paste directly below the hero image. */}
+<img className="journey-map journey-map-light" src="${folder}/${light}" alt="${alt}" />
 <img className="journey-map journey-map-dark" src="${folder}/${dark}" alt="${alt}" />
 
 /* CSS */
@@ -933,6 +1117,10 @@ function escapeAttr(value: string): string {
   return value.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;");
 }
 
+function escapeHtml(value: string): string {
+  return escapeAttr(value).replaceAll(">", "&gt;");
+}
+
 function round6(value: number): number {
   return Math.round(value * 1e6) / 1e6;
 }
@@ -961,10 +1149,9 @@ function requiredSelect(id: string): HTMLSelectElement {
   return element;
 }
 
-function requiredCheckbox(id: string): HTMLInputElement {
-  const element = requiredInput(id);
-  if (element.type !== "checkbox") throw new Error(`#${id} is not a checkbox`);
-  return element;
-}
+applyToolTheme();
+paintMapList();
+previewAnimated = doc.motion === "animated";
+saveLibrary(library);
 
 void dialRoot;

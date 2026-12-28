@@ -825,6 +825,7 @@ function locatorMarkup(
   );
   const path = geoPath(projection);
   path.digits(1);
+  const zoom = Math.min(8, Math.max(1, activeLook.locatorZoom || 1));
   const states = locator.features
     .filter((feature) => {
       const name = feature.properties?.name;
@@ -837,7 +838,7 @@ function locatorMarkup(
         feature.properties?.name === focusName
           ? paint("--map-locator-focus", palette.locatorFocus)
           : paint("--map-locator-land", palette.locatorLand);
-      return `<path d="${d}" fill="${fill}" stroke="${paint("--map-muted", palette.muted)}" stroke-width="0.35" />`;
+      return `<path d="${d}" fill="${fill}" stroke="${paint("--map-muted", palette.muted)}" stroke-width="${round(0.35 / zoom)}" />`;
     })
     .join("");
   const stops = doc.locations.filter((location) => location.role !== "landmark" && usable(location));
@@ -848,16 +849,26 @@ function locatorMarkup(
           stops.reduce((sum, location) => sum + location.lat, 0) / stops.length,
         ])
       : null;
+  const pinReady = Boolean(pin && Number.isFinite(pin[0]) && Number.isFinite(pin[1]));
+  const pinAt = zoom > 1 && pinReady ? [cx, cy] : pin;
   const pinMarkup =
-    pin && Number.isFinite(pin[0]) && Number.isFinite(pin[1])
-      ? `<circle class="journey-locator-pin" cx="${round(pin[0])}" cy="${round(pin[1])}" r="3.4" fill="${paint("--map-ink", palette.ink)}" stroke="${paint("--map-ground", palette.ground)}" stroke-width="1.4" />`
+    pinAt && pinReady
+      ? `<circle class="journey-locator-pin" cx="${round(pinAt[0])}" cy="${round(pinAt[1])}" r="3.4" fill="${paint("--map-ink", palette.ink)}" stroke="${paint("--map-ground", palette.ground)}" stroke-width="1.4" />`
       : "";
-  return `<g class="journey-locator" data-cx="${cx}" data-cy="${cy}" data-r="${radius}">
+  const focus = pinReady && pin ? pin : [cx, cy];
+  const zoomed =
+    zoom > 1
+      ? `<g transform="translate(${round(cx)} ${round(cy)}) scale(${round(zoom)}) translate(${round(-focus[0])} ${round(-focus[1])})">
+${states}
+</g>
+${pinMarkup}`
+      : `${states}
+${pinMarkup}`;
+  return `<g class="journey-locator" data-cx="${cx}" data-cy="${cy}" data-r="${radius}" data-zoom="${round(zoom)}">
 <circle cx="${cx}" cy="${cy}" r="${radius}" fill="${paint("--map-ground", palette.ground)}" stroke="${paint("--map-muted", palette.muted)}" stroke-width="1" />
 <clipPath id="journey-locator-clip"><circle cx="${cx}" cy="${cy}" r="${radius - 4}" /></clipPath>
 <g clip-path="url(#journey-locator-clip)">
-${states}
-${pinMarkup}
+${zoomed}
 </g>
 </g>`;
 }

@@ -6,6 +6,8 @@ export type CompositionKind = "locator" | "journey";
 
 export type ThemeKind = "light" | "dark" | "variables";
 
+export type MotionKind = "static" | "animated";
+
 export type PlaceRole = "stop" | "landmark";
 
 export type Mark = "dot" | "pin";
@@ -52,6 +54,7 @@ export type MapLook = {
   routeWidth: number;
   routeMode: RouteMode;
   showLocator: boolean;
+  locatorZoom: number;
   showCard: boolean;
   showBadge: boolean;
 };
@@ -66,8 +69,11 @@ export type MapAnimation = {
 
 export type MapDocument = {
   id: string;
+  name: string;
   title: string;
   journalSlug?: string;
+  motion: MotionKind;
+  updatedAt?: string;
   width: number;
   height: number;
   projection: ProjectionKind;

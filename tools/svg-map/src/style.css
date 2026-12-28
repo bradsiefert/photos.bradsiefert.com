@@ -88,6 +88,55 @@ h2 {
   margin: 0 0 1rem;
 }
 
+.map-header-row,
+.map-library-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.map-library {
+  margin: 0 0 1rem;
+}
+
+.map-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  max-height: 18rem;
+  overflow: auto;
+  padding-right: 0.2rem;
+}
+
+.map-list-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) 6.5rem 9.5rem;
+  gap: 0.4rem 0.7rem;
+  align-items: start;
+  width: 100%;
+  text-align: left;
+  background: #ffffff;
+  color: #121212;
+  border: 1px solid #d5d7db;
+}
+
+.map-list-row:hover,
+.map-list-row-active {
+  background: #edeeef;
+}
+
+.map-list-name {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.map-list-meta {
+  color: #4f5562;
+  overflow-wrap: anywhere;
+}
+
 .map-toolbar,
 .map-actions,
 .map-preview-bar,
@@ -276,4 +325,69 @@ button.location-handle:hover {
   .map-workspace {
     grid-template-columns: 1fr;
   }
+
+  .map-list-row {
+    grid-template-columns: 1fr;
+  }
+}
+
+body.tool-dark {
+  background: #121212;
+  color: #f4f4f4;
+}
+
+body.tool-dark .map-lede,
+body.tool-dark .map-hint,
+body.tool-dark .map-status,
+body.tool-dark .map-list-meta {
+  color: #b7bcc3;
+}
+
+body.tool-dark button,
+body.tool-dark .map-file {
+  background: #f4f4f4;
+  color: #121212;
+}
+
+body.tool-dark .button-secondary,
+body.tool-dark .map-file,
+body.tool-dark .map-list-row {
+  background: transparent;
+  color: #f4f4f4;
+  border-color: #4f5562;
+}
+
+body.tool-dark button:hover,
+body.tool-dark .map-file:hover,
+body.tool-dark .map-list-row:hover,
+body.tool-dark .map-list-row-active {
+  background: #242831;
+}
+
+body.tool-dark button:not(.button-secondary):not(.map-list-row):hover {
+  background: #d5d7db;
+}
+
+body.tool-dark :focus-visible {
+  outline-color: #f4f4f4;
+}
+
+body.tool-dark input,
+body.tool-dark select,
+body.tool-dark textarea,
+body.tool-dark .location-row,
+body.tool-dark .map-preview {
+  background: #121212;
+  color: #f4f4f4;
+  border-color: #4f5562;
+}
+
+body.tool-dark .location-row-selected,
+body.tool-dark button.location-handle {
+  background: #242831;
+  color: #f4f4f4;
+}
+
+body.tool-dark .map-export {
+  border-top-color: #4f5562;
 }

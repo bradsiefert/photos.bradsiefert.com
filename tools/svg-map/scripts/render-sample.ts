@@ -160,6 +160,11 @@ for (const issue of journeyLayoutIssues(tetonSvg)) check(`grand teton layout: ${
 const tetonDark = renderMap({ ...teton, theme: "dark" }, tetonGeography);
 check("dark journey uses the dark ground", tetonDark.includes("#121212"));
 check("journey embeds a subset font", tetonSvg.includes("@font-face") && tetonSvg.includes("JetBrains Mono"));
+check("saved teton map still opens with the locator", teton.look.locatorZoom === 1 && tetonSvg.includes('class="journey-locator"'));
+const hiddenLocator = renderMap({ ...teton, look: { ...teton.look, showLocator: false } }, tetonGeography);
+check("locator hide removes the country circle", !hiddenLocator.includes('class="journey-locator"'));
+  const zoomedLocator = renderMap({ ...teton, look: { ...teton.look, locatorZoom: 4 } }, tetonGeography);
+check("locator zoom keeps the marker", zoomedLocator.includes('class="journey-locator-pin"') && zoomedLocator.includes('data-zoom="4"') && zoomedLocator.includes('r="3.4"'));
 
 for (const name of ["sedona-journey.json", "catalina-island-journey.json"]) {
   const journey = normalizeDocument(JSON.parse(readFileSync(resolve(root, "maps", name), "utf8")));
@@ -180,7 +185,9 @@ check("coastal check flags land in a corner region", coastalIssues.includes("coa
 
 const lakesDoc: MapDocument = {
   id: "lake-michigan",
+  name: "Lake Michigan",
   title: "Lake Michigan",
+  motion: "static",
   width: 1080,
   height: 420,
   projection: "mercator",

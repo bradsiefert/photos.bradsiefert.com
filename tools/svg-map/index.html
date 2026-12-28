@@ -8,20 +8,39 @@
   <body>
     <main class="map-app">
       <header class="map-header">
-        <h1>SVG map</h1>
+        <div class="map-header-row">
+          <h1>SVG map</h1>
+          <button type="button" id="tool-theme" class="button-secondary">Dark tool</button>
+        </div>
         <p class="map-lede">Build a journey map, then export it into a journal.</p>
       </header>
+
+      <section class="map-library">
+        <div class="map-library-bar">
+          <h2>Maps</h2>
+          <div class="map-toolbar">
+            <button type="button" id="new-map" class="button-secondary">New</button>
+            <button type="button" id="duplicate-map" class="button-secondary">Duplicate</button>
+            <button type="button" id="rename-map" class="button-secondary">Rename</button>
+            <button type="button" id="delete-map" class="button-secondary">Delete</button>
+            <label class="map-file button-secondary">
+              Open map
+              <input id="open-map" type="file" accept="application/json,.json" />
+            </label>
+            <button type="button" id="save-map" class="button-secondary">Save map</button>
+          </div>
+        </div>
+        <label class="map-field">
+          Search maps
+          <input id="map-search" type="search" autocomplete="off" placeholder="Name, journal, static, animated" />
+        </label>
+        <div id="map-list" class="map-list" role="listbox" aria-label="Saved maps"></div>
+      </section>
 
       <div class="map-toolbar">
         <button type="button" id="load-teton" class="button-secondary">Grand Teton</button>
         <button type="button" id="load-sedona" class="button-secondary">Sedona</button>
         <button type="button" id="load-catalina" class="button-secondary">Catalina</button>
-        <button type="button" id="new-map" class="button-secondary">New journey</button>
-        <label class="map-file button-secondary">
-          Open map
-          <input id="open-map" type="file" accept="application/json,.json" />
-        </label>
-        <button type="button" id="save-map" class="button-secondary">Save map</button>
       </div>
 
       <div class="map-workspace">
@@ -42,8 +61,19 @@
 
           <h2>Journal</h2>
           <label class="map-field">
+            Map name
+            <input id="map-name" type="text" autocomplete="off" />
+          </label>
+          <label class="map-field">
             Title
             <input id="map-title" type="text" autocomplete="off" />
+          </label>
+          <label class="map-field">
+            Motion
+            <select id="map-motion">
+              <option value="static">Static</option>
+              <option value="animated">Animated</option>
+            </select>
           </label>
           <label class="map-field">
             Dates
@@ -100,10 +130,7 @@
           Journal
           <select id="journal-pick"></select>
         </label>
-        <label class="map-check">
-          <input id="export-animated" type="checkbox" checked />
-          Also write the animated SVG
-        </label>
+        <p id="export-motion" class="map-hint">Export follows this map’s static or animated setting.</p>
         <div class="map-actions">
           <button type="button" id="export-journal">Export to journal</button>
           <button type="button" id="download-light" class="button-secondary">Download light</button>
@@ -111,6 +138,7 @@
           <button type="button" id="download-animated" class="button-secondary">Download animated</button>
           <button type="button" id="copy-svg" class="button-secondary">Copy SVG</button>
         </div>
+        <p class="map-hint">Paste the snippet directly below the hero image.</p>
         <label class="map-field">
           Vue snippet
           <textarea id="snippet-vue" rows="8" readonly></textarea>

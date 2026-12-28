@@ -8,6 +8,7 @@ import type {
   MapLook,
   Mark,
   Metric,
+  MotionKind,
   Nudge,
   PlaceRole,
   Position,
@@ -38,6 +39,7 @@ export function uniqueId(name: string, used: Set<string>): string {
 export function createDocument(): MapDocument {
   return {
     id: "map",
+    name: "Untitled map",
     title: "Untitled map",
     width: 1080,
     height: 420,
@@ -48,6 +50,7 @@ export function createDocument(): MapDocument {
     frame: "places",
     composition: "locator",
     theme: "light",
+    motion: "static",
     showRoute: true,
     look: defaultLook(),
     animation: defaultAnimation(),
@@ -70,6 +73,7 @@ export function defaultLook(): MapLook {
     routeWidth: 7,
     routeMode: "roads",
     showLocator: true,
+    locatorZoom: 1,
     showCard: true,
     showBadge: true,
   };
@@ -92,10 +96,14 @@ export function serializeDocument(doc: MapDocument): string {
     regionName &&
     Number.isFinite(doc.regionLat) &&
     Number.isFinite(doc.regionLng);
+  const name = doc.name.trim() || doc.title;
   return JSON.stringify(
     {
-      id: slugify(doc.title) || "map",
+      id: mapIdOr(doc.id, doc.title),
+      name,
       title: doc.title,
+      motion: doc.motion === "animated" ? "animated" : "static",
+      ...(doc.updatedAt ? { updatedAt: doc.updatedAt } : {}),
       ...(journalSlug ? { journalSlug } : {}),
       width: doc.width,
       height: doc.height,
@@ -159,7 +167,9 @@ export function normalizeDocument(value: unknown): MapDocument {
   if (!value || typeof value !== "object") return fallback;
   const record = value as Record<string, unknown>;
   const title = stringOr(record.title, fallback.title);
+  const name = stringOr(record.name, "").trim() || title;
   const journalSlug = stringOr(record.journalSlug, "").trim();
+  const updatedAt = stringOr(record.updatedAt, "").trim();
   const regionName = stringOr(record.regionName, "").trim();
   const regionLat = numberOr(record.regionLat, Number.NaN);
   const regionLng = numberOr(record.regionLng, Number.NaN);
@@ -174,8 +184,11 @@ export function normalizeDocument(value: unknown): MapDocument {
   });
   const roadLegs = roadLegsOf(record.roadLegs);
   return {
-    id: slugify(title) || "map",
+    id: mapIdOr(stringOr(record.id, ""), title),
+    name,
     title,
+    motion: motionOr(record.motion, record.showRoute !== false),
+    ...(updatedAt ? { updatedAt } : {}),
     ...(journalSlug ? { journalSlug } : {}),
     width: numberOr(record.width, fallback.width),
     height: numberOr(record.height, fallback.height),
@@ -304,9 +317,31 @@ function lookOf(value: unknown): MapLook {
     routeWidth: clampNumber(record.routeWidth, fallback.routeWidth, 2, 14),
     routeMode: routeModeOr(record.routeMode),
     showLocator: record.showLocator !== false,
+    locatorZoom: clampNumber(record.locatorZoom, fallback.locatorZoom, 1, 8),
     showCard: record.showCard !== false,
     showBadge: record.showBadge !== false,
   };
+}
+
+function motionOr(value: unknown, routeShown: boolean): MotionKind {
+  if (value === "static" || value === "animated") return value;
+  return routeShown ? "animated" : "static";
+}
+
+export function mapIdOr(value: string, title: string): string {
+  const cleaned = slugify(value);
+  if (cleaned) return cleaned;
+  return slugify(title) || "map";
+}
+
+export function freshMapId(used: Set<string>): string {
+  let id = `map-${Date.now().toString(36)}`;
+  let count = 2;
+  while (used.has(id)) {
+    id = `map-${Date.now().toString(36)}-${count}`;
+    count += 1;
+  }
+  return id;
 }
 
 function animationOf(value: unknown): MapAnimation {

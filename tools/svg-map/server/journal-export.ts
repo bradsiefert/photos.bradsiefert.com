@@ -27,12 +27,13 @@ export function journalExportPlugin(): Plugin {
           const parsed = new URL(url, "http://svg-map.local");
           const year = parsed.searchParams.get("year") ?? "";
           const slug = parsed.searchParams.get("slug") ?? "";
-          const folder = exportFolder(repoRoot, year, slug);
+          const map = parsed.searchParams.get("map") ?? "";
+          const folder = exportFolder(repoRoot, year, slug, map);
           if (!folder) {
-            sendJson(res, 400, { error: "Year or slug is not valid." });
+            sendJson(res, 400, { error: "Year, slug, or map is not valid." });
             return;
           }
-          sendJson(res, 200, { exists: existsSync(folder), folder: publicFolder(year, slug) });
+          sendJson(res, 200, { exists: existsSync(folder), folder: publicFolder(year, slug, map) });
           return;
         }
         if (url.startsWith("/__svg-map/search") && req.method === "GET") {
@@ -70,11 +71,11 @@ function listJournals(repoRoot: string): JournalEntry[] {
   return found.sort((a, b) => a.title.localeCompare(b.title));
 }
 
-function exportFolder(repoRoot: string, year: string, slug: string): string | null {
-  if (!YEAR.test(year) || !SLUG.test(slug)) return null;
+function exportFolder(repoRoot: string, year: string, slug: string, map: string): string | null {
+  if (!YEAR.test(year) || !SLUG.test(slug) || !SLUG.test(map)) return null;
   const journal = journalFile(repoRoot, year, slug);
   if (!journal) return null;
-  return join(repoRoot, "public/maps", year, slug);
+  return join(repoRoot, "public/maps", year, slug, map);
 }
 
 function journalFile(repoRoot: string, year: string, slug: string): string | null {
@@ -86,8 +87,8 @@ function journalFile(repoRoot: string, year: string, slug: string): string | nul
   return candidates.find((path) => existsSync(path)) ?? null;
 }
 
-function publicFolder(year: string, slug: string): string {
-  return `/maps/${year}/${slug}`;
+function publicFolder(year: string, slug: string, map: string): string {
+  return `/maps/${year}/${slug}/${map}`;
 }
 
 function writeExport(repoRoot: string, raw: string): { status: number; body: Record<string, unknown> } {
@@ -101,8 +102,9 @@ function writeExport(repoRoot: string, raw: string): { status: number; body: Rec
   const record = parsed as Record<string, unknown>;
   const year = typeof record.year === "string" ? record.year : "";
   const slug = typeof record.slug === "string" ? record.slug : "";
-  const folder = exportFolder(repoRoot, year, slug);
-  if (!folder) return { status: 400, body: { error: "Year or slug is not a journal in this repo." } };
+  const map = typeof record.map === "string" ? record.map : "";
+  const folder = exportFolder(repoRoot, year, slug, map);
+  if (!folder) return { status: 400, body: { error: "Year, slug, or map is not a journal export in this repo." } };
   const files = record.files;
   if (!files || typeof files !== "object") return { status: 400, body: { error: "Export is missing files." } };
   const fileRecord = files as Record<string, unknown>;
@@ -118,11 +120,11 @@ function writeExport(repoRoot: string, raw: string): { status: number; body: Rec
   }
   if (writes.length === 0) return { status: 400, body: { error: "Nothing to write." } };
   if (existsSync(folder) && record.overwrite !== true) {
-    return { status: 409, body: { error: "That journal folder already has a map.", folder: publicFolder(year, slug) } };
+    return { status: 409, body: { error: "That map folder already has an export.", folder: publicFolder(year, slug, map) } };
   }
   mkdirSync(folder, { recursive: true });
   for (const file of writes) writeFileSync(join(folder, file.name), file.contents);
-  return { status: 200, body: { folder: publicFolder(year, slug), files: writes.map((file) => file.name) } };
+  return { status: 200, body: { folder: publicFolder(year, slug, map), files: writes.map((file) => file.name) } };
 }
 
 async function searchPlaces(url: string, res: ServerResponse): Promise<void> {

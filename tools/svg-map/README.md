@@ -15,13 +15,13 @@ Open http://localhost:5173/.
 
 ## Use
 
-1. Load Grand Teton, Sedona, or Catalina, open a saved map JSON, or start a new journey.
+1. Pick a map from the list, search it, or use New, Duplicate, Rename, and Delete. Load Grand Teton, Sedona, or Catalina, open a saved map JSON, or start a new journey. Each map keeps its own name, journal page, static or animated setting, and last edited time. Switching maps keeps unsaved edits in this browser.
 2. Add places by clicking the circle, searching, or pasting `Name, latitude, longitude`.
 3. Rename a place, set its label side, mark it as a stop or a landmark, drag the handle to change travel order, or delete it.
 4. Edit the title, dates, metrics, and badge.
-5. Use the dials for zoom and position, contour detail and strength, land and water tone, dot and label size, route, locator, card, badge, theme, and animation. Zoom and pan reload contours for the new frame. Road legs follow the current stops and stay put when the frame changes.
+5. Use the dials for zoom and position, contour detail and strength, land and water tone, dot and label size, route, locator show and zoom, card, badge, theme, and animation. Locator zoom starts zoomed out. Zooming in stays centered on the map area and keeps the marker visible. The locator setting is saved with the map and used in preview, download, copy, and journal export. Zoom and pan reload contours for the new frame. Road legs follow the current stops and stay put when the frame changes.
 6. Play or replay the route. Static preview stays available. If a drive leg has no road path, the status line says so and Retry roads appears.
-7. Pick a journal and export. Wait until contours and roads finish loading. The dev server writes light and dark SVGs, the animated pair when that box is checked, and `journey.json`, into `public/maps/<year>/<slug>/`. Saved maps keep the road legs so a reopen does not need the live road service. It asks before overwriting. Copy the Vue or React snippet onto the journal page yourself. The snippet follows the site `body[dark-mode]` toggle. Both images use the map title as alt text.
+7. Pick a journal and export. Wait until contours and roads finish loading. The dev server writes light and dark SVGs, the animated pair when the map is animated, and `journey.json`, into `public/maps/<year>/<slug>/<map-id>/`. Two maps for the same journal page get separate folders. Saved maps keep the road legs so a reopen does not need the live road service. Older map JSON files still open. It asks before overwriting that map’s folder. Copy the Vue or React snippet onto the journal page yourself, directly below the hero image. The snippet follows the site `body[dark-mode]` toggle and the map’s static or animated setting. Both images use the map title as alt text.
 
 Download and copy still write a standalone SVG. An animated SVG uses CSS and SMIL only, so it can play inside an `<img>`. If the viewer prefers reduced motion, the file shows the finished map.
 
