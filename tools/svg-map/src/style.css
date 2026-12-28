@@ -1,0 +1,455 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: #ffffff;
+  color: #121212;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 15px;
+  font-weight: 400;
+  letter-spacing: -0.25px;
+  line-height: 1.4;
+}
+
+.map-app button:not(.dial-root *),
+.map-app input:not(.dial-root *),
+.map-app select:not(.dial-root *),
+.map-app textarea:not(.dial-root *) {
+  font: inherit;
+  color: inherit;
+}
+
+.map-app button:not(.dial-root *):not(.button-secondary):not(.map-list-row):not(.location-handle),
+.map-file {
+  border: 0;
+  border-radius: 8px;
+  background: #121212;
+  color: #ffffff;
+  padding: 0.45rem 0.75rem;
+  cursor: pointer;
+}
+
+.button-secondary,
+.map-file {
+  border: 1px solid #b7bcc3;
+  border-radius: 8px;
+  background: transparent;
+  color: #121212;
+  padding: 0.45rem 0.75rem;
+  cursor: pointer;
+}
+
+.map-app button:not(.dial-root *):not(.button-secondary):not(.map-list-row):not(.location-handle):hover,
+.map-file:hover {
+  background: #edeeef;
+}
+
+.map-app button:not(.button-secondary):not(.map-list-row):not(.location-handle):not(.dial-root *):hover {
+  background: #343944;
+}
+
+:focus-visible {
+  outline: 2px solid #121212;
+  outline-offset: 2px;
+}
+
+.map-app {
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 1.25rem 1.25rem 3rem;
+}
+
+h1,
+h2 {
+  font-weight: 700;
+  letter-spacing: -0.25px;
+}
+
+h1 {
+  margin: 0 0 0.25rem;
+  font-size: 1.75rem;
+}
+
+h2 {
+  margin: 1rem 0 0.5rem;
+  font-size: 0.85rem;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+}
+
+.map-lede,
+.map-hint,
+.map-status {
+  color: #4f5562;
+}
+
+.map-lede {
+  margin: 0 0 1rem;
+}
+
+.map-header-row,
+.map-library-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.map-library {
+  margin: 0 0 1rem;
+}
+
+.map-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  max-height: 18rem;
+  overflow: auto;
+  padding-right: 0.2rem;
+  scrollbar-width: thin;
+  scrollbar-color: #b7bcc3 #ffffff;
+}
+
+.map-list::-webkit-scrollbar {
+  width: 0.7rem;
+}
+
+.map-list::-webkit-scrollbar-track {
+  background: #ffffff;
+}
+
+.map-list::-webkit-scrollbar-thumb {
+  background: #b7bcc3;
+  border-radius: 8px;
+}
+
+.map-new {
+  position: relative;
+}
+
+.map-new-menu {
+  position: absolute;
+  top: calc(100% + 0.35rem);
+  left: 0;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-width: 11rem;
+  padding: 0.4rem;
+  border: 1px solid #b7bcc3;
+  border-radius: 8px;
+  background: #ffffff;
+}
+
+.map-new-menu[hidden] {
+  display: none;
+}
+
+.map-list-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) 6.5rem 9.5rem;
+  gap: 0.4rem 0.7rem;
+  align-items: start;
+  width: 100%;
+  padding: 0.45rem 0.75rem;
+  border: 1px solid #d5d7db;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #121212;
+  text-align: left;
+  cursor: pointer;
+}
+
+.map-list-row:hover,
+.map-list-row-active {
+  background: #edeeef;
+}
+
+.map-list-name {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.map-list-meta {
+  color: #4f5562;
+  overflow-wrap: anywhere;
+}
+
+.map-toolbar,
+.map-actions,
+.map-preview-bar,
+.map-dials-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.map-file input {
+  display: none;
+}
+
+.map-workspace {
+  display: grid;
+  grid-template-columns: minmax(340px, 380px) minmax(0, 1fr) 280px;
+  gap: 1rem;
+  align-items: start;
+  margin-top: 1rem;
+}
+
+.map-panel,
+.map-stage,
+.map-dials,
+.map-export {
+  min-width: 0;
+}
+
+.map-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  margin-bottom: 0.7rem;
+}
+
+.map-check {
+  display: flex;
+  gap: 0.4rem;
+  align-items: center;
+  justify-content: flex-start;
+  width: fit-content;
+  margin: 0.4rem 0 0.8rem;
+}
+
+.map-check input[type="checkbox"] {
+  width: auto;
+  min-width: 1rem;
+  margin: 0;
+  flex: 0 0 auto;
+}
+
+.map-app input:not(.dial-root *),
+.map-app select:not(.dial-root *),
+.map-app textarea:not(.dial-root *) {
+  width: 100%;
+  border: 1px solid #b7bcc3;
+  border-radius: 8px;
+  background: #fff;
+  padding: 0.4rem 0.45rem;
+}
+
+textarea {
+  resize: vertical;
+}
+
+.location-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.location-row {
+  display: grid;
+  grid-template-columns: 1.6rem 1.5rem minmax(0, 1fr);
+  grid-template-areas:
+    "handle number name"
+    "handle controls controls";
+  gap: 0.35rem 0.4rem;
+  align-items: center;
+  padding: 0.4rem;
+  border: 1px solid #d5d7db;
+  border-radius: 8px;
+  background: #ffffff;
+}
+
+button.location-handle {
+  grid-area: handle;
+  align-self: stretch;
+  min-width: 1.6rem;
+  padding: 0.2rem 0;
+  border: 1px solid #b7bcc3;
+  background: #edeeef;
+  color: #4f5562;
+  cursor: grab;
+  letter-spacing: 0;
+}
+
+button.location-handle:hover {
+  background: #d5d7db;
+  color: #121212;
+}
+
+.location-number {
+  grid-area: number;
+  font-weight: 700;
+  text-align: center;
+}
+
+.location-row input[data-field="name"] {
+  grid-area: name;
+  min-width: 0;
+}
+
+.location-controls {
+  grid-area: controls;
+  display: grid;
+  grid-template-columns: minmax(6.5rem, 1fr) 3.4rem auto;
+  gap: 0.35rem;
+  align-items: center;
+}
+
+.location-row-selected {
+  background: #edeeef;
+}
+
+.search-results {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  margin-bottom: 0.6rem;
+}
+
+.search-result {
+  text-align: left;
+}
+
+.map-preview {
+  border: 1px solid #b7bcc3;
+  border-radius: 8px;
+  background: #ffffff;
+  overflow: hidden;
+}
+
+.map-preview-dark {
+  background: #121212;
+}
+
+.map-preview svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  cursor: crosshair;
+}
+
+.map-status-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.map-status {
+  min-height: 1.3em;
+  margin: 0;
+}
+
+.dial-root {
+  min-height: 24rem;
+}
+
+.map-export {
+  margin-top: 1.25rem;
+  padding-top: 0.5rem;
+  border-top: 1px dashed #b7bcc3;
+}
+
+.map-export .map-field,
+.map-export select,
+.map-export textarea {
+  width: 100%;
+  min-width: 0;
+}
+
+@media (max-width: 1199px) {
+  .map-workspace {
+    grid-template-columns: 1fr;
+  }
+
+  .map-list-row {
+    grid-template-columns: 1fr;
+  }
+}
+
+body.tool-dark {
+  background: #121212;
+  color: #f4f4f4;
+  color-scheme: dark;
+}
+
+body.tool-dark .map-lede,
+body.tool-dark .map-hint,
+body.tool-dark .map-status,
+body.tool-dark .map-list-meta {
+  color: #b7bcc3;
+}
+
+body.tool-dark .map-app button:not(.dial-root *):not(.button-secondary):not(.map-list-row):not(.location-handle),
+body.tool-dark .map-file {
+  background: #f4f4f4;
+  color: #121212;
+}
+
+body.tool-dark .button-secondary,
+body.tool-dark .map-file,
+body.tool-dark .map-list-row {
+  background: transparent;
+  color: #f4f4f4;
+  border-color: #4f5562;
+}
+
+body.tool-dark .map-app button:not(.dial-root *):hover,
+body.tool-dark .map-file:hover,
+body.tool-dark .map-list-row:hover,
+body.tool-dark .map-list-row-active {
+  background: #242831;
+}
+
+body.tool-dark .map-app button:not(.button-secondary):not(.map-list-row):not(.dial-root *):hover {
+  background: #d5d7db;
+}
+
+body.tool-dark .map-list {
+  scrollbar-color: #4f5562 #121212;
+}
+
+body.tool-dark .map-list::-webkit-scrollbar-track {
+  background: #121212;
+}
+
+body.tool-dark .map-list::-webkit-scrollbar-thumb {
+  background: #4f5562;
+}
+
+body.tool-dark .map-new-menu {
+  background: #121212;
+  border-color: #4f5562;
+}
+
+body.tool-dark :focus-visible {
+  outline-color: #f4f4f4;
+}
+
+body.tool-dark .map-app input:not(.dial-root *),
+body.tool-dark .map-app select:not(.dial-root *),
+body.tool-dark .map-app textarea:not(.dial-root *),
+body.tool-dark .location-row,
+body.tool-dark .map-preview {
+  background: #121212;
+  color: #f4f4f4;
+  border-color: #4f5562;
+}
+
+body.tool-dark .location-row-selected,
+body.tool-dark button.location-handle {
+  background: #242831;
+  color: #f4f4f4;
+}
+
+body.tool-dark .map-export {
+  border-top-color: #4f5562;
+}

@@ -1,0 +1,49 @@
+{
+  "id": "grand-cayman",
+  "title": "Grand Cayman",
+  "journalSlug": "sample/grand-cayman",
+  "width": 1080,
+  "height": 720,
+  "projection": "mercator",
+  "padding": 0.12,
+  "minSpan": 0.08,
+  "crop": 0.08,
+  "frame": "places",
+  "regionName": "GRAND CAYMAN",
+  "showLand": true,
+  "showLakes": true,
+  "locations": [
+    {
+      "id": "george-town",
+      "name": "George Town",
+      "lat": 19.295355,
+      "lng": -81.380778,
+      "mark": "dot",
+      "labelAnchor": "s"
+    },
+    {
+      "id": "seven-mile-beach",
+      "name": "Seven Mile Beach",
+      "lat": 19.340925,
+      "lng": -81.38163,
+      "mark": "dot",
+      "labelAnchor": "w"
+    },
+    {
+      "id": "rum-point",
+      "name": "Rum Point",
+      "lat": 19.372966,
+      "lng": -81.271423,
+      "mark": "dot",
+      "labelAnchor": "e"
+    },
+    {
+      "id": "stingray-city",
+      "name": "Stingray City",
+      "lat": 19.3757,
+      "lng": -81.3048,
+      "mark": "dot",
+      "labelAnchor": "n"
+    }
+  ]
+}

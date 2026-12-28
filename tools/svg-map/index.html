@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SVG map</title>
+  </head>
+  <body>
+    <main class="map-app">
+      <header class="map-header">
+        <div class="map-header-row">
+          <h1>SVG map</h1>
+          <button type="button" id="tool-theme" class="button-secondary">Dark tool</button>
+        </div>
+        <p class="map-lede">Build a journey map, then export it into a journal.</p>
+      </header>
+
+      <section class="map-library">
+        <div class="map-library-bar">
+          <h2>Maps</h2>
+          <div class="map-toolbar">
+            <div class="map-new">
+              <button type="button" id="new-map" class="button-secondary" aria-expanded="false" aria-controls="new-map-menu">New</button>
+              <div id="new-map-menu" class="map-new-menu" hidden>
+                <button type="button" class="button-secondary" data-start="blank">Blank journey</button>
+                <button type="button" class="button-secondary" data-start="teton">Grand Teton</button>
+                <button type="button" class="button-secondary" data-start="sedona">Sedona</button>
+                <button type="button" class="button-secondary" data-start="catalina">Catalina</button>
+              </div>
+            </div>
+            <button type="button" id="duplicate-map" class="button-secondary">Duplicate</button>
+            <button type="button" id="rename-map" class="button-secondary">Rename</button>
+            <button type="button" id="delete-map" class="button-secondary">Delete</button>
+            <label class="map-file button-secondary">
+              Open map
+              <input id="open-map" type="file" accept="application/json,.json" />
+            </label>
+            <button type="button" id="save-map" class="button-secondary">Save map</button>
+          </div>
+        </div>
+        <label class="map-field">
+          Search maps
+          <input id="map-search" type="search" autocomplete="off" placeholder="Name, journal, static, animated" />
+        </label>
+        <div id="map-list" class="map-list" role="listbox" aria-label="Saved maps"></div>
+      </section>
+
+      <div class="map-workspace">
+        <section class="map-panel">
+          <h2>Places</h2>
+          <label class="map-field">
+            Search
+            <input id="place-search" type="search" autocomplete="off" placeholder="Jenny Lake" />
+          </label>
+          <div id="search-results" class="search-results"></div>
+          <label class="map-field">
+            Paste GPS
+            <textarea id="paste-lines" rows="3" spellcheck="false" placeholder="Jackson, 43.480, -110.762"></textarea>
+          </label>
+          <button type="button" id="add-lines" class="button-secondary">Add pasted places</button>
+          <p class="map-hint">Click the map to add a place. Drag the handle to change travel order.</p>
+          <div id="location-list" class="location-list"></div>
+
+          <h2>Journal</h2>
+          <label class="map-field">
+            Map name
+            <input id="map-name" type="text" autocomplete="off" />
+          </label>
+          <label class="map-field">
+            Title
+            <input id="map-title" type="text" autocomplete="off" />
+          </label>
+          <label class="map-field">
+            Motion
+            <select id="map-motion">
+              <option value="static">Static</option>
+              <option value="animated">Animated</option>
+            </select>
+          </label>
+          <label class="map-field">
+            Dates
+            <input id="map-dates" type="text" autocomplete="off" placeholder="May 18-21 2025" />
+          </label>
+          <label class="map-field">
+            Metrics
+            <textarea id="map-metrics" rows="4" spellcheck="false" placeholder="Shot | 2115"></textarea>
+          </label>
+          <label class="map-field">
+            Badge
+            <select id="map-badge">
+              <option value="">None</option>
+              <option value="teton-skyline">Teton skyline</option>
+              <option value="sedona-rocks">Sedona rocks</option>
+              <option value="catalina-island">Catalina island</option>
+            </select>
+          </label>
+          <label class="map-field">
+            Locator region
+            <input id="locator-region" type="text" autocomplete="off" placeholder="Wyoming" />
+          </label>
+          <label class="map-field">
+            Boundary
+            <input id="map-boundary" type="text" autocomplete="off" placeholder="grand-teton" />
+          </label>
+        </section>
+
+        <section class="map-stage">
+          <div class="map-preview-bar">
+            <button type="button" id="play-animation">Play</button>
+            <button type="button" id="replay-animation" class="button-secondary">Replay</button>
+            <button type="button" id="show-static" class="button-secondary">Static</button>
+          </div>
+          <div id="map-preview" class="map-preview"></div>
+          <div class="map-status-row">
+            <p id="map-status" class="map-status" aria-live="polite"></p>
+            <button type="button" id="retry-roads" class="button-secondary" hidden>Retry roads</button>
+          </div>
+        </section>
+
+        <aside class="map-dials">
+          <div class="map-dials-bar">
+            <h2>Dials</h2>
+            <button type="button" id="reset-dials" class="button-secondary">Reset</button>
+          </div>
+          <div id="dial-root" class="dial-root"></div>
+        </aside>
+      </div>
+
+      <section class="map-export">
+        <h2>Export</h2>
+        <label class="map-field">
+          Journal
+          <select id="journal-pick"></select>
+        </label>
+        <p id="export-motion" class="map-hint">Export follows this map’s static or animated setting.</p>
+        <div class="map-actions">
+          <button type="button" id="export-journal">Export to journal</button>
+          <button type="button" id="download-light" class="button-secondary">Download light</button>
+          <button type="button" id="download-dark" class="button-secondary">Download dark</button>
+          <button type="button" id="download-animated" class="button-secondary">Download animated</button>
+          <button type="button" id="copy-svg" class="button-secondary">Copy SVG</button>
+        </div>
+        <p class="map-hint">Paste the snippet directly below the hero image.</p>
+        <label class="map-field">
+          Vue snippet
+          <textarea id="snippet-vue" rows="8" readonly></textarea>
+        </label>
+        <label class="map-field">
+          React snippet
+          <textarea id="snippet-react" rows="8" readonly></textarea>
+        </label>
+      </section>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
