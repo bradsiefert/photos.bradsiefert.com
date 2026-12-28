@@ -10,7 +10,9 @@ import type {
   Metric,
   Nudge,
   PlaceRole,
+  Position,
   ProjectionKind,
+  RoadLeg,
   RouteMode,
   ThemeKind,
 } from "./types";
@@ -137,6 +139,15 @@ export function serializeDocument(doc: MapDocument): string {
           ...(hasNudge ? { nudge: { x: nudge.x, y: nudge.y } } : {}),
         };
       }),
+      ...(doc.roadLegs && doc.roadLegs.length > 0
+        ? {
+            roadLegs: doc.roadLegs.map((leg) => ({
+              from: [roundDegree(leg.from[0]), roundDegree(leg.from[1])],
+              to: [roundDegree(leg.to[0]), roundDegree(leg.to[1])],
+              points: leg.points.map((point) => [roundDegree(point[0]), roundDegree(point[1])]),
+            })),
+          }
+        : {}),
     },
     null,
     2,
@@ -161,6 +172,7 @@ export function normalizeDocument(value: unknown): MapDocument {
     used.add(id);
     return { ...location, id };
   });
+  const roadLegs = roadLegsOf(record.roadLegs);
   return {
     id: slugify(title) || "map",
     title,
@@ -197,6 +209,7 @@ export function normalizeDocument(value: unknown): MapDocument {
     showLakes: record.showLakes !== false,
     showTerrain: record.showTerrain !== false,
     locations: uniqueLocations,
+    ...(roadLegs ? { roadLegs } : {}),
   };
 }
 
@@ -345,6 +358,34 @@ function anchorOr(value: unknown): LabelAnchor {
     default:
       return "e";
   }
+}
+
+function roadLegsOf(value: unknown): RoadLeg[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const legs = value.flatMap((item) => {
+    if (!item || typeof item !== "object") return [];
+    const record = item as Record<string, unknown>;
+    const from = positionOf(record.from);
+    const to = positionOf(record.to);
+    const points = Array.isArray(record.points)
+      ? record.points.flatMap((point) => {
+          const next = positionOf(point);
+          return next ? [next] : [];
+        })
+      : [];
+    if (!from || !to || points.length < 2) return [];
+    return [{ from, to, points }];
+  });
+  return legs.length > 0 ? legs : undefined;
+}
+
+function positionOf(value: unknown): Position | null {
+  if (!Array.isArray(value) || value.length < 2) return null;
+  const lng = numberOr(value[0], Number.NaN);
+  const lat = numberOr(value[1], Number.NaN);
+  if (!Number.isFinite(lng) || !Number.isFinite(lat)) return null;
+  if (lat < -90 || lat > 90 || lng < -180 || lng > 180) return null;
+  return [lng, lat];
 }
 
 function stringOr(value: unknown, fallback: string): string {

@@ -36,6 +36,12 @@ export type Location = {
 
 export type RouteMode = "roads" | "curve";
 
+export type RoadLeg = {
+  from: Position;
+  to: Position;
+  points: Position[];
+};
+
 export type MapLook = {
   zoom: number;
   contourWidth: number;
@@ -91,6 +97,7 @@ export type MapDocument = {
   showLakes: boolean;
   showTerrain: boolean;
   locations: Location[];
+  roadLegs?: RoadLeg[];
 };
 
 export type Position = [number, number];

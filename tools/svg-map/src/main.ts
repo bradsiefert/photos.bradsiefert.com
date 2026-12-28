@@ -11,7 +11,12 @@ import lakesRaw from "../data/lakes.geojson?raw";
 import countriesRaw from "../data/countries.geojson?raw";
 import { defaultAnimation, defaultLook, normalizeDocument, serializeDocument, slugify, uniqueId } from "./document";
 import { parsePlaceLines } from "./parse";
-import { renderJourney } from "./journey";
+import {
+  cachedRoadLegsCover,
+  collectRoadLegs,
+  missingDriveRoads,
+  renderJourney,
+} from "./journey";
 import { invertMapPoint, visibleBounds } from "./render";
 import { loadRoads } from "./roads";
 import { loadDetailedShore } from "./shore";
@@ -34,6 +39,9 @@ let terrainToken = 0;
 let terrainKey = "";
 let terrainLoading = false;
 let terrainTimer = 0;
+let roadToken = 0;
+let roadKey = "";
+let roadsLoading = false;
 let previewAnimated = false;
 let applyingDial = false;
 let dragId: string | null = null;
@@ -42,8 +50,14 @@ const terrainCache = new Map<
   {
     water: Geography["water"];
     shoreLand: Geography["shoreLand"];
-    roads: Geography["roads"];
     terrain: Geography["terrain"];
+  }
+>();
+const roadCache = new Map<
+  string,
+  {
+    roads: Geography["roads"];
+    legs: MapDocument["roadLegs"];
   }
 >();
 
@@ -58,6 +72,7 @@ const linesInput = requiredTextArea("paste-lines");
 const locationList = requiredElement("location-list");
 const searchResults = requiredElement("search-results");
 const status = requiredElement("map-status");
+const retryRoads = requiredElement("retry-roads");
 const preview = requiredElement("map-preview");
 const journalPick = requiredSelect("journal-pick");
 const exportAnimated = requiredCheckbox("export-animated");
@@ -91,6 +106,7 @@ requiredElement("new-map").addEventListener("click", () => {
   paintLocations();
   updateSnippets();
   void refreshTerrain();
+  void refreshRoads();
   setStatus("Started a new journey.");
 });
 requiredElement("save-map").addEventListener("click", () => {
@@ -141,23 +157,27 @@ requiredElement("reset-dials").addEventListener("click", () => {
   doc.mapDy = undefined;
   syncDial();
   void refreshTerrain();
+  void refreshRoads();
   setStatus("Dials reset.");
 });
+retryRoads.addEventListener("click", () => {
+  void refreshRoads(true);
+});
 requiredElement("download-light").addEventListener("click", () => {
-  if (!terrainReady()) return;
+  if (!exportReady()) return;
   download(`${fileBase()}-light.svg`, journeySvg("light", false), "image/svg+xml");
 });
 requiredElement("download-dark").addEventListener("click", () => {
-  if (!terrainReady()) return;
+  if (!exportReady()) return;
   download(`${fileBase()}-dark.svg`, journeySvg("dark", false), "image/svg+xml");
 });
 requiredElement("download-animated").addEventListener("click", () => {
-  if (!terrainReady()) return;
+  if (!exportReady()) return;
   download(`${fileBase()}-animated-light.svg`, journeySvg("light", true), "image/svg+xml");
   download(`${fileBase()}-animated-dark.svg`, journeySvg("dark", true), "image/svg+xml");
 });
 requiredElement("copy-svg").addEventListener("click", () => {
-  if (!terrainReady()) return;
+  if (!exportReady()) return;
   void navigator.clipboard.writeText(journeySvg(doc.theme === "dark" ? "dark" : "light", previewAnimated));
   setStatus("Copied the SVG.");
 });
@@ -212,6 +232,7 @@ locationList.addEventListener("input", (event) => {
   if (!row) return;
   readRow(row);
   paintPreview();
+  if (roadKey !== currentRoadKey()) void refreshRoads();
 });
 locationList.addEventListener("click", (event) => {
   const target = event.target;
@@ -224,6 +245,7 @@ locationList.addEventListener("click", (event) => {
     if (selectedId === id) selectedId = null;
     paintLocations();
     void refreshTerrain();
+    void refreshRoads();
     setStatus("Removed a place.");
     return;
   }
@@ -254,6 +276,7 @@ syncForm();
 paintLocations();
 void loadJournals();
 void refreshTerrain();
+void refreshRoads();
 
 function dialConfig(current: MapDocument): DialConfig {
   return {
@@ -337,6 +360,7 @@ function applyDial(values: Record<string, Record<string, string | number | boole
   else delete doc.terrainDetail;
   paintPreview();
   if (detailChanged || terrainKey !== currentTerrainKey()) scheduleTerrainRefresh();
+  if (roadKey !== currentRoadKey()) void refreshRoads();
 }
 
 function syncDial(): void {
@@ -375,6 +399,7 @@ function loadSample(value: unknown, message: string): void {
   paintLocations();
   updateSnippets();
   void refreshTerrain();
+  void refreshRoads();
   setStatus(message);
 }
 
@@ -462,6 +487,8 @@ function reorder(fromId: string, toId: string): void {
   doc.locations.splice(to, 0, moved);
   paintLocations();
   paintPreview();
+  void refreshTerrain();
+  void refreshRoads();
   setStatus("Reordered the stops.");
 }
 
@@ -484,6 +511,7 @@ function addPlaces(places: Array<{ name: string; lat: number; lng: number }>): v
   }
   paintLocations();
   void refreshTerrain();
+  void refreshRoads();
 }
 
 async function searchPlaces(): Promise<void> {
@@ -534,6 +562,117 @@ function terrainReady(): boolean {
   return true;
 }
 
+function currentRoadKey(): string {
+  const stops = doc.locations
+    .filter((location) => location.role !== "landmark")
+    .map((location) => `${location.id}:${location.lng.toFixed(5)},${location.lat.toFixed(5)}:${location.leg ?? ""}`);
+  return `${stops.join("|")}|${doc.showRoute ? "on" : "off"}|${doc.look.routeMode}`;
+}
+
+function needsRoads(): boolean {
+  if (!doc.showRoute || doc.look.routeMode === "curve") return false;
+  const stops = doc.locations.filter((location) => location.role !== "landmark");
+  for (let i = 1; i < stops.length; i++) {
+    if ((stops[i].leg?.trim() ?? "") === "drive") return true;
+  }
+  return false;
+}
+
+function roadsReady(): boolean {
+  if (!needsRoads()) return true;
+  if (roadsLoading || roadKey !== currentRoadKey()) {
+    setStatus("Wait for roads to finish loading.");
+    return false;
+  }
+  return true;
+}
+
+function exportReady(): boolean {
+  return terrainReady() && roadsReady();
+}
+
+function roadBounds(): [number, number, number, number] | null {
+  const stops = doc.locations.filter((location) => location.role !== "landmark");
+  if (stops.length < 2) return null;
+  const lngs = stops.map((stop) => stop.lng);
+  const lats = stops.map((stop) => stop.lat);
+  const west = Math.min(...lngs);
+  const east = Math.max(...lngs);
+  const south = Math.min(...lats);
+  const north = Math.max(...lats);
+  const padLng = Math.max(0.12, (east - west) * 0.35);
+  const padLat = Math.max(0.12, (north - south) * 0.35);
+  return [west - padLng, south - padLat, east + padLng, north + padLat];
+}
+
+function applyRoadCache(key: string): boolean {
+  const cached = roadCache.get(key);
+  if (!cached) return false;
+  geography.roads = cached.roads ?? null;
+  if (cached.legs && cached.legs.length > 0) doc.roadLegs = cached.legs;
+  roadKey = key;
+  roadsLoading = false;
+  return true;
+}
+
+function reportRoadStatus(): void {
+  const missing = missingDriveRoads(doc, geography);
+  retryRoads.hidden = missing.length === 0;
+  if (missing.length === 0) return;
+  const legs = missing.map((leg) => `${leg.from} to ${leg.to}`).join(", ");
+  setStatus(`No road path for ${legs}. Those legs use curves.`);
+}
+
+async function refreshRoads(force = false): Promise<void> {
+  const token = ++roadToken;
+  const key = currentRoadKey();
+  if (!needsRoads()) {
+    geography.roads = null;
+    roadKey = key;
+    roadsLoading = false;
+    retryRoads.hidden = true;
+    paintPreview();
+    return;
+  }
+  if (!force && key === roadKey && (geography.roads || cachedRoadLegsCover(doc, geography))) {
+    roadsLoading = false;
+    reportRoadStatus();
+    paintPreview();
+    return;
+  }
+  if (!force && applyRoadCache(key)) {
+    paintPreview();
+    reportRoadStatus();
+    return;
+  }
+  if (!force && cachedRoadLegsCover(doc, geography)) {
+    roadKey = key;
+    roadsLoading = false;
+    roadCache.set(key, { roads: geography.roads ?? null, legs: doc.roadLegs });
+    paintPreview();
+    reportRoadStatus();
+    return;
+  }
+  roadsLoading = true;
+  roadKey = "";
+  retryRoads.hidden = true;
+  paintPreview();
+  setStatus("Loading roads…");
+  const bounds = roadBounds();
+  const roads = bounds ? await loadRoads(bounds[0], bounds[1], bounds[2], bounds[3]) : null;
+  if (token !== roadToken) return;
+  geography.roads = roads;
+  roadKey = key;
+  roadsLoading = false;
+  const legs = collectRoadLegs(doc, geography);
+  if (legs.length > 0) doc.roadLegs = legs;
+  roadCache.set(key, { roads: geography.roads ?? null, legs: doc.roadLegs });
+  paintPreview();
+  if (missingDriveRoads(doc, geography).length > 0) reportRoadStatus();
+  else setStatus(roads ? "Map updated." : "Roads did not load. Drive legs use curves.");
+  if (!roads) retryRoads.hidden = false;
+}
+
 function scheduleTerrainRefresh(): void {
   window.clearTimeout(terrainTimer);
   terrainTimer = window.setTimeout(() => {
@@ -546,7 +685,6 @@ function applyTerrainCache(key: string): boolean {
   if (!cached) return false;
   geography.water = cached.water ?? null;
   geography.shoreLand = cached.shoreLand ?? null;
-  geography.roads = cached.roads ?? null;
   geography.terrain = cached.terrain ?? null;
   terrainKey = key;
   terrainLoading = false;
@@ -556,7 +694,6 @@ function applyTerrainCache(key: string): boolean {
 function clearStaleTerrain(): void {
   geography.water = null;
   geography.shoreLand = null;
-  geography.roads = null;
   geography.terrain = null;
   terrainKey = "";
 }
@@ -579,15 +716,14 @@ async function refreshTerrain(): Promise<void> {
   }
   if (applyTerrainCache(key)) {
     paintPreview();
-    setStatus("Map updated.");
+    if (!roadsLoading) setStatus("Map updated.");
     return;
   }
   clearStaleTerrain();
   terrainLoading = true;
   paintPreview();
-  setStatus("Loading contours and shore…");
+  setStatus(roadsLoading ? "Loading contours and roads…" : "Loading contours and shore…");
   const shorePromise = loadDetailedShore(bounds[0], bounds[1], bounds[2], bounds[3]);
-  const roadsPromise = loadRoads(bounds[0], bounds[1], bounds[2], bounds[3]);
   const contours = doc.showTerrain
     ? await loadTerrainContours(bounds[0], bounds[1], bounds[2], bounds[3], 1080, 1080, doc.terrainDetail === "fine" ? "fine" : "standard")
     : null;
@@ -596,16 +732,15 @@ async function refreshTerrain(): Promise<void> {
   terrainKey = key;
   terrainLoading = false;
   paintPreview();
-  setStatus(contours || doc.showTerrain === false ? "Map updated." : "Contours did not load for this frame.");
-  const [shore, roads] = await Promise.all([shorePromise, roadsPromise]);
+  if (roadsLoading) setStatus("Loading roads…");
+  else setStatus(contours || doc.showTerrain === false ? "Map updated." : "Contours did not load for this frame.");
+  const shore = await shorePromise;
   if (token !== terrainToken) return;
   geography.water = shore?.water ?? null;
   geography.shoreLand = shore?.land ?? null;
-  geography.roads = roads;
   terrainCache.set(key, {
     water: geography.water,
     shoreLand: geography.shoreLand,
-    roads: geography.roads,
     terrain: geography.terrain,
   });
   paintPreview();
@@ -620,10 +755,15 @@ function paintPreview(): void {
 }
 
 function journeySvg(theme: ThemeKind, animate: boolean): string {
-  const frameGeography =
-    terrainKey === currentTerrainKey()
-      ? geography
-      : { ...geography, terrain: null, water: null, shoreLand: null, roads: null };
+  const frameReady = terrainKey === currentTerrainKey();
+  const roadsMatch = roadKey === currentRoadKey();
+  const frameGeography = {
+    ...geography,
+    terrain: frameReady ? geography.terrain : null,
+    water: frameReady ? geography.water : null,
+    shoreLand: frameReady ? geography.shoreLand : null,
+    roads: roadsMatch ? geography.roads : null,
+  };
   return renderJourney(doc, frameGeography, theme, { animate });
 }
 
@@ -657,7 +797,7 @@ async function loadJournals(): Promise<void> {
 }
 
 async function exportJournal(): Promise<void> {
-  if (!terrainReady()) return;
+  if (!exportReady()) return;
   const [year, slug] = journalPick.value.split("/");
   if (!year || !slug) {
     setStatus("Pick a journal.");

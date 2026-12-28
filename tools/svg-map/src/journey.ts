@@ -1,5 +1,5 @@
 import { geoArea, geoContains, geoMercator, geoPath } from "d3-geo";
-import { roadRoute } from "./roads";
+import { roadRoute, simplifyRoad } from "./roads";
 import type { GeoProjection } from "d3-geo";
 import { journeyFontFaces } from "./journey-font";
 import { contourPath } from "./terrain";
@@ -15,6 +15,8 @@ import type {
   MapDocument,
   MapLook,
   Metric,
+  Position,
+  RoadLeg,
   ThemeKind,
 } from "./types";
 
@@ -352,17 +354,102 @@ function routeLegs(
   const followRoads = (doc.look?.routeMode ?? "roads") !== "curve";
   for (let i = 1; i < stops.length; i++) {
     const kind = stops[i].leg?.trim() ?? "";
-    const road =
-      followRoads && kind === "drive" && geography.roads
-        ? roadRoute(geography.roads, [stops[i - 1].lng, stops[i - 1].lat], [stops[i].lng, stops[i].lat])
-        : null;
+    const road = followRoads && kind === "drive" ? roadPointsForLeg(stops[i - 1], stops[i], geography, doc) : null;
     const projected = road ? projectLine(road, layout) : null;
-    const usableRoad = Boolean(projected && projected.length >= 2 && road && !crossesWater(road, geography));
+    const usableRoad = Boolean(projected && projected.length >= 2 && road);
     const d = usableRoad && projected ? smoothLine(projected) : curveLeg(stops[i - 1], stops[i], layout);
     if (!d) continue;
     legs.push({ d, kind, road: usableRoad });
   }
   return legs;
+}
+
+export function driveStops(doc: MapDocument): Location[] {
+  return doc.locations.filter((location) => location.role !== "landmark");
+}
+
+export function roadPointsForLeg(
+  from: Location,
+  to: Location,
+  geography: Geography,
+  doc: MapDocument,
+): Position[] | null {
+  const live = geography.roads ? roadRoute(geography.roads, [from.lng, from.lat], [to.lng, to.lat]) : null;
+  const cached = cachedRoadPoints(doc, from, to);
+  const candidate = live ?? cached;
+  if (!candidate || candidate.length < 2 || crossesWater(candidate, geography)) return null;
+  return candidate;
+}
+
+export function collectRoadLegs(doc: MapDocument, geography: Geography): RoadLeg[] {
+  const stops = driveStops(doc);
+  const legs: RoadLeg[] = [];
+  for (let i = 1; i < stops.length; i++) {
+    if ((stops[i].leg?.trim() ?? "") !== "drive") continue;
+    const points = roadPointsForLeg(stops[i - 1], stops[i], geography, doc);
+    if (!points) continue;
+    legs.push({
+      from: [stops[i - 1].lng, stops[i - 1].lat],
+      to: [stops[i].lng, stops[i].lat],
+      points: simplifyRoad(points),
+    });
+  }
+  return legs;
+}
+
+export function missingDriveRoads(doc: MapDocument, geography: Geography): Array<{ from: string; to: string }> {
+  if (!doc.showRoute || (doc.look?.routeMode ?? "roads") === "curve") return [];
+  const stops = driveStops(doc);
+  const missing: Array<{ from: string; to: string }> = [];
+  for (let i = 1; i < stops.length; i++) {
+    if ((stops[i].leg?.trim() ?? "") !== "drive") continue;
+    if (!roadPointsForLeg(stops[i - 1], stops[i], geography, doc)) {
+      missing.push({ from: stops[i - 1].name, to: stops[i].name });
+    }
+  }
+  return missing;
+}
+
+export function cachedRoadLegsCover(doc: MapDocument, geography: Geography): boolean {
+  if (driveRoadCount(doc) === 0) return true;
+  return missingDriveRoads(doc, { ...geography, roads: null }).length === 0;
+}
+
+export function journeyRoadRouteIssues(doc: MapDocument, geography: Geography, svg: string): string[] {
+  const issues: string[] = [];
+  if (!doc.showRoute || (doc.look?.routeMode ?? "roads") === "curve") return issues;
+  const expected = driveRoadCount(doc);
+  const roadLegs = svg.match(/data-leg="drive" data-route="road"/g) ?? [];
+  if (roadLegs.length < expected) issues.push("a drive leg does not follow a road");
+  const stops = driveStops(doc);
+  for (let i = 1; i < stops.length; i++) {
+    if ((stops[i].leg?.trim() ?? "") !== "drive") continue;
+    const points = roadPointsForLeg(stops[i - 1], stops[i], geography, doc);
+    if (points && crossesWater(points, geography)) {
+      issues.push(`${stops[i - 1].name} to ${stops[i].name} crosses water`);
+    }
+  }
+  return issues;
+}
+
+function driveRoadCount(doc: MapDocument): number {
+  const stops = driveStops(doc);
+  let count = 0;
+  for (let i = 1; i < stops.length; i++) {
+    if ((stops[i].leg?.trim() ?? "") === "drive") count += 1;
+  }
+  return count;
+}
+
+function cachedRoadPoints(doc: MapDocument, from: Location, to: Location): Position[] | null {
+  const match = (doc.roadLegs ?? []).find(
+    (leg) => samePoint(leg.from, [from.lng, from.lat]) && samePoint(leg.to, [to.lng, to.lat]),
+  );
+  return match && match.points.length >= 2 ? match.points : null;
+}
+
+function samePoint(left: Position, right: Position): boolean {
+  return Math.abs(left[0] - right[0]) < 1e-5 && Math.abs(left[1] - right[1]) < 1e-5;
 }
 
 function curveLeg(fromStop: Location, toStop: Location, layout: JourneyLayout): string | null {

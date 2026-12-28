@@ -182,6 +182,39 @@ function linesOf(geometry: Geometry | null): Position[][] {
   }
 }
 
+export function simplifyRoad(points: Position[], tolerance = 0.00035): Position[] {
+  if (points.length <= 2) return points;
+  const keep = new Array<boolean>(points.length).fill(false);
+  keep[0] = true;
+  keep[points.length - 1] = true;
+  const stack: Array<[number, number]> = [[0, points.length - 1]];
+  while (stack.length > 0) {
+    const [start, end] = stack.pop() ?? [0, 0];
+    let farthest = 0;
+    let index = start;
+    for (let i = start + 1; i < end; i++) {
+      const dist = pointLineDistance(points[i], points[start], points[end]);
+      if (dist > farthest) {
+        farthest = dist;
+        index = i;
+      }
+    }
+    if (farthest > tolerance) {
+      keep[index] = true;
+      stack.push([start, index], [index, end]);
+    }
+  }
+  return points.filter((_, index) => keep[index]);
+}
+
+function pointLineDistance(point: Position, start: Position, end: Position): number {
+  const dx = end[0] - start[0];
+  const dy = end[1] - start[1];
+  const length = Math.hypot(dx, dy);
+  if (length === 0) return Math.hypot(point[0] - start[0], point[1] - start[1]);
+  return Math.abs(dy * point[0] - dx * point[1] + end[0] * start[1] - end[1] * start[0]) / length;
+}
+
 function keyOf(point: Position): string {
   return `${point[0].toFixed(5)},${point[1].toFixed(5)}`;
 }

@@ -243,8 +243,16 @@ button.location-handle:hover {
   cursor: crosshair;
 }
 
+.map-status-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
 .map-status {
   min-height: 1.3em;
+  margin: 0;
 }
 
 .dial-root {

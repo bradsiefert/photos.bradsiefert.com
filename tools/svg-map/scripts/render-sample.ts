@@ -9,7 +9,7 @@ import {
   renderMap,
 } from "../src/render.ts";
 import { journeyContourCoverageIssues, journeyLayoutIssues } from "../src/journey-layout.ts";
-import { journeyVisibleBounds, renderJourney } from "../src/journey.ts";
+import { journeyRoadRouteIssues, journeyVisibleBounds, renderJourney } from "../src/journey.ts";
 import { loadDetailedShore } from "../src/shore.ts";
 import { elevationGridFromTiff, gridCoordinate, gridCoversBounds, loadTerrainContours, sampleGridElevation } from "../src/terrain.ts";
 import type { FeatureCollection, Geography, MapDocument } from "../src/types.ts";
@@ -143,7 +143,14 @@ const tetonSvg = renderMap(teton, tetonGeography);
 check("journey artwork omits the sample-order note", !tetonSvg.includes("Sample order"));
 check("journey json keeps the sample-order note", (teton.routeNote ?? "").includes("Sample order"));
 check("journey route joins the stops", tetonSvg.includes('class="journey-route"'));
-check("journey falls back to a curve when roads are absent", tetonSvg.includes('data-route="curve"'));
+const tetonWithoutRoads = { ...teton, roadLegs: undefined };
+const tetonCurveSvg = renderMap(tetonWithoutRoads, tetonGeography);
+check("journey falls back to a curve when roads are absent", tetonCurveSvg.includes('data-route="curve"'));
+check("grand teton sample keeps cached road legs", (teton.roadLegs?.length ?? 0) >= 3);
+for (const issue of journeyRoadRouteIssues(teton, tetonGeography, tetonSvg)) {
+  check(`grand teton roads: ${issue}`, false);
+}
+check("grand teton roads stay on roads", tetonSvg.includes('data-leg="drive" data-route="road"') && !tetonSvg.includes('data-leg="drive" data-route="curve"'));
 check("journey numbers the first stop", tetonSvg.includes(">1</text>"));
 check("journey keeps the summit as a landmark", tetonSvg.includes('class="journey-landmark"'));
 check("journey draws the skyline badge", tetonSvg.includes('data-badge="teton-skyline"'));
@@ -352,8 +359,12 @@ async function checkLandContours(name: string, base: Geography): Promise<void> {
     1080,
     journey.terrainDetail === "fine" ? "fine" : "standard",
   );
-  const shore = await loadDetailedShore(bounds[0], bounds[1], bounds[2], bounds[3]);
+  let shore = await loadDetailedShore(bounds[0], bounds[1], bounds[2], bounds[3]);
+  for (let attempt = 0; attempt < 2 && !shore; attempt++) {
+    shore = await loadDetailedShore(bounds[0], bounds[1], bounds[2], bounds[3]);
+  }
   check(`${name} loads contours for the visible frame`, terrain !== null && terrain.lines.length > 0);
+  if (name === "catalina-island-journey.json") check("catalina loads a coastal shore", shore !== null);
   const svg = renderJourney(
     journey,
     { ...base, terrain, water: shore?.water ?? null, shoreLand: shore?.land ?? null },
