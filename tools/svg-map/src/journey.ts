@@ -3,6 +3,7 @@ import { roadRoute } from "./roads";
 import type { GeoProjection } from "d3-geo";
 import { journeyFontFaces } from "./journey-font";
 import { contourPath } from "./terrain";
+import { defaultAnimation, defaultLook } from "./document";
 import type {
   Feature,
   FeatureCollection,
@@ -10,7 +11,9 @@ import type {
   Geometry,
   LabelAnchor,
   Location,
+  MapAnimation,
   MapDocument,
+  MapLook,
   Metric,
   ThemeKind,
 } from "./types";
@@ -100,16 +103,28 @@ const DARK: Palette = {
 const JOURNEY_FONT = "'JetBrains Mono', monospace";
 const SITE_FONT = "SFM, 'JetBrains Mono', monospace";
 let activeTheme: ThemeKind = "light";
+let activeLook: MapLook = defaultLook();
+let activeAnimation: MapAnimation = defaultAnimation();
+let animateJourney = false;
+let animateLegCount = 1;
 
 const MARGIN = 48;
 const MAP_R = 392;
 const LOCATOR_R = 126;
 const CARD_PAD = 32;
 
-export function renderJourney(doc: MapDocument, geography: Geography, theme: ThemeKind = doc.theme): string {
+export function renderJourney(
+  doc: MapDocument,
+  geography: Geography,
+  theme: ThemeKind = doc.theme,
+  options: { animate?: boolean } = {},
+): string {
   activeTheme = theme;
+  activeLook = doc.look ?? defaultLook();
+  activeAnimation = doc.animation ?? defaultAnimation();
+  animateJourney = Boolean(options.animate);
   const layout = journeyLayout(doc);
-  const palette = theme === "dark" ? DARK : LIGHT;
+  const palette = tunePalette(theme === "dark" ? DARK : LIGHT, activeLook);
   const width = layout?.width ?? 1080;
   const height = layout?.height ?? 1080;
   const title = escapeXml(doc.title.trim() || "Map");
@@ -136,7 +151,7 @@ export function renderJourney(doc: MapDocument, geography: Geography, theme: The
           .map((line) => {
             const d = contourPath(line, (lng, lat) => finitePoint(layout.projection([lng, lat])));
             if (!d) return "";
-            return `<path class="journey-contour" d="${d}" fill="none" stroke="${paint("--map-contour", palette.contour)}" stroke-width="0.85" />`;
+            return `<path class="journey-contour" d="${d}" fill="none" stroke="${paint("--map-contour", palette.contour)}" stroke-width="${activeLook.contourWidth}" />`;
           })
           .join("")
       : "";
@@ -150,18 +165,20 @@ export function renderJourney(doc: MapDocument, geography: Geography, theme: The
 
   const stops = doc.locations.filter((location) => location.role !== "landmark" && usable(location));
   const landmarks = doc.locations.filter((location) => location.role === "landmark" && usable(location));
+  animateLegCount = Math.max(1, stops.length - 1);
   const numbered = doc.showRoute;
-  const route = doc.showRoute ? routeMarkup(stops, layout, palette, geography) : "";
+  const route = doc.showRoute ? routeMarkup(stops, layout, palette, geography, doc) : "";
   const placed = placeMarks(stops, landmarks, layout, geography);
   const marks = [
     ...stops.map((location, index) =>
-      stopMarkup(location, numbered ? index + 1 : null, layout, palette, placed, geography),
+      stopMarkup(location, numbered ? index + 1 : null, layout, palette, placed, geography, index, stops.length),
     ),
     ...landmarks.map((location) => landmarkMarkup(location, layout, palette, placed, geography)),
   ].join("");
+  const traveler = animateJourney && activeAnimation.movingDot && doc.showRoute ? travelerMarkup(stops, layout, palette, geography, doc) : "";
 
-  const locator = locatorMarkup(doc, geography, palette, layout);
-  const card = cardMarkup(doc, palette, layout);
+  const locator = activeLook.showLocator ? locatorMarkup(doc, geography, palette, layout) : "";
+  const card = activeLook.showCard ? cardMarkup(doc, palette, layout) : "";
 
   return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" class="map-journey" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" role="img" overflow="hidden"${slugAttr}${coastal ? ` data-coast="ocean" data-corner-water="${cornerWater(layout, geography)}"` : ""}>
@@ -179,6 +196,7 @@ ${land}${shoreLand}${park}
 ${contours}
 ${lakes}${water}
 ${route}
+${traveler}
 ${marks}
 </g>
 <circle cx="${layout.mapCx}" cy="${layout.mapCy}" r="${layout.mapR}" fill="none" stroke="${paint("--map-muted", palette.muted)}" stroke-width="1" />
@@ -193,9 +211,10 @@ export function journeyLayout(doc: MapDocument): JourneyLayout | null {
   if (locations.length === 0) return null;
   const width = 1080;
   const mapCx = 500 + (doc.mapDx ?? 0);
-  const mapCy = MARGIN + MAP_R;
+  const mapCy = MARGIN + MAP_R + (doc.mapDy ?? 0);
   const mapR = MAP_R;
-  const pad = doc.inset ?? 118;
+  const zoom = doc.look?.zoom ?? 1;
+  const pad = doc.inset ?? Math.round(118 / zoom);
   const projection = geoMercator();
   const fit = fitCoordinates(doc, locations);
   const centerLng = fit.reduce((sum, point) => sum + point[0], 0) / fit.length;
@@ -308,24 +327,42 @@ function routeMarkup(
   layout: JourneyLayout,
   palette: Palette,
   geography: Geography,
+  doc: MapDocument,
 ): string {
   if (stops.length < 2) return "";
   const parts: string[] = [];
+  const legs = routeLegs(stops, layout, geography, doc);
+  const timing = legTiming(legs.length);
+  for (const [index, leg] of legs.entries()) {
+    const draw = animateJourney ? routeDraw(index, timing) : "";
+    parts.push(
+      `<path class="journey-route" data-leg="${escapeXml(leg.kind)}" data-route="${leg.road ? "road" : "curve"}" d="${leg.d}" fill="none" stroke="${paint("--map-route", palette.route)}" stroke-width="${activeLook.routeWidth}" stroke-linecap="round" stroke-linejoin="round"${legDash(leg.kind)}${draw} />`,
+    );
+  }
+  return parts.join("");
+}
+
+function routeLegs(
+  stops: Location[],
+  layout: JourneyLayout,
+  geography: Geography,
+  doc: MapDocument,
+): Array<{ d: string; kind: string; road: boolean }> {
+  const legs: Array<{ d: string; kind: string; road: boolean }> = [];
+  const followRoads = (doc.look?.routeMode ?? "roads") !== "curve";
   for (let i = 1; i < stops.length; i++) {
-    const leg = stops[i].leg?.trim() ?? "";
+    const kind = stops[i].leg?.trim() ?? "";
     const road =
-      leg === "drive" && geography.roads
+      followRoads && kind === "drive" && geography.roads
         ? roadRoute(geography.roads, [stops[i - 1].lng, stops[i - 1].lat], [stops[i].lng, stops[i].lat])
         : null;
     const projected = road ? projectLine(road, layout) : null;
     const usableRoad = Boolean(projected && projected.length >= 2 && road && !crossesWater(road, geography));
     const d = usableRoad && projected ? smoothLine(projected) : curveLeg(stops[i - 1], stops[i], layout);
     if (!d) continue;
-    parts.push(
-      `<path class="journey-route" data-leg="${escapeXml(leg)}" data-route="${usableRoad ? "road" : "curve"}" d="${d}" fill="none" stroke="${paint("--map-route", palette.route)}" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"${legDash(leg)} />`,
-    );
+    legs.push({ d, kind, road: usableRoad });
   }
-  return parts.join("");
+  return legs;
 }
 
 function curveLeg(fromStop: Location, toStop: Location, layout: JourneyLayout): string | null {
@@ -555,22 +592,25 @@ function stopMarkup(
   palette: Palette,
   placed: Map<string, ReturnType<typeof placeLabel>>,
   geography: Geography,
+  index = 0,
+  stopCount = 1,
 ): string {
   const point = finitePoint(layout.projection([location.lng, location.lat]));
   if (!point) return "";
   const [x, y] = point;
   const label = placed.get(location.id) ?? placeLabel(location, x, y, 26, location.labelAnchor);
-  const fontSize = number === null ? 26 : 28;
+  const fontSize = (number === null ? 26 : 28) * activeLook.labelScale;
   const halo = labelHalo(labelBox(location.name, label, fontSize), layout, geography, palette);
-  const radius = number === null ? 11 : 18;
+  const radius = (number === null ? 11 : 18) * activeLook.dotScale;
+  const reveal = revealStyle(index, stopCount);
   const mark =
     number === null
       ? `<circle cx="${round(x)}" cy="${round(y)}" r="${radius}" fill="${paint("--map-ink", palette.ink)}" stroke="${paint("--map-ground", palette.ring)}" stroke-width="4" />`
       : `<circle cx="${round(x)}" cy="${round(y)}" r="${radius}" fill="${paint("--map-ink", palette.ink)}" stroke="${paint("--map-ground", palette.ring)}" stroke-width="5" />
 <text x="${round(x)}" y="${round(y + 1)}" text-anchor="middle" dominant-baseline="middle" font-family="${journeyFont()}" font-size="16" font-weight="700" letter-spacing="-0.25" fill="${paint("--map-ground", palette.ring)}">${number}</text>`;
-  return `<g class="journey-stop" data-location-id="${escapeXml(location.id)}">
+  return `<g class="journey-stop" data-location-id="${escapeXml(location.id)}"${reveal}>
 ${mark}
-<text class="journey-label" data-halo="${halo.kind}" x="${round(label.x)}" y="${round(label.y)}" text-anchor="${label.anchor}" dominant-baseline="${label.baseline}" font-size="${fontSize}" fill="${paint("--map-ink", palette.ink)}" stroke="${halo.stroke}" stroke-width="6" paint-order="stroke fill">${escapeXml(location.name)}</text>
+<text class="journey-label" data-halo="${halo.kind}" x="${round(label.x)}" y="${round(label.y)}" text-anchor="${label.anchor}" dominant-baseline="${label.baseline}" font-size="${round(fontSize)}" fill="${paint("--map-ink", palette.ink)}" stroke="${halo.stroke}" stroke-width="6" paint-order="stroke fill">${escapeXml(location.name)}</text>
 </g>`;
 }
 
@@ -585,10 +625,11 @@ function landmarkMarkup(
   if (!point) return "";
   const [x, y] = point;
   const label = placed.get(location.id) ?? placeLabel(location, x, y, 20, location.labelAnchor);
-  const halo = labelHalo(labelBox(location.name, label, 22), layout, geography, palette);
+  const fontSize = 22 * activeLook.labelScale;
+  const halo = labelHalo(labelBox(location.name, label, fontSize), layout, geography, palette);
   return `<g class="journey-landmark" data-location-id="${escapeXml(location.id)}">
-<circle cx="${round(x)}" cy="${round(y)}" r="8" fill="none" stroke="${paint("--map-ink", palette.ink)}" stroke-width="3.5" />
-<text class="journey-label" data-halo="${halo.kind}" x="${round(label.x)}" y="${round(label.y)}" text-anchor="${label.anchor}" dominant-baseline="${label.baseline}" font-size="22" fill="${paint("--map-ink", palette.ink)}" stroke="${halo.stroke}" stroke-width="5" paint-order="stroke fill">${escapeXml(location.name)}</text>
+<circle cx="${round(x)}" cy="${round(y)}" r="${round(8 * activeLook.dotScale)}" fill="none" stroke="${paint("--map-ink", palette.ink)}" stroke-width="3.5" />
+<text class="journey-label" data-halo="${halo.kind}" x="${round(label.x)}" y="${round(label.y)}" text-anchor="${label.anchor}" dominant-baseline="${label.baseline}" font-size="${round(fontSize)}" fill="${paint("--map-ink", palette.ink)}" stroke="${halo.stroke}" stroke-width="5" paint-order="stroke fill">${escapeXml(location.name)}</text>
 </g>`;
 }
 
@@ -739,7 +780,7 @@ function cardMarkup(doc: MapDocument, palette: Palette, layout: JourneyLayout): 
   const y = layout.cardY;
   const width = layout.cardW;
   const height = layout.cardH;
-  const badge = badgeMarkup(doc.badge ?? "", x + CARD_PAD, y + CARD_PAD, 72, palette);
+  const badge = activeLook.showBadge ? badgeMarkup(doc.badge ?? "", x + CARD_PAD, y + CARD_PAD, 72, palette) : "";
   const titleX = badge ? x + CARD_PAD + 88 : x + CARD_PAD;
   const dates = dateMetric(doc);
   const metrics = rowMetrics(doc);
@@ -998,6 +1039,130 @@ function finitePoint(point: [number, number] | null): [number, number] | null {
   return point;
 }
 
+function tunePalette(base: Palette, look: MapLook): Palette {
+  return {
+    ...base,
+    land: toneColor(base.land, look.landTone),
+    park: toneColor(base.park, look.landTone),
+    water: toneColor(base.water, look.waterTone),
+  };
+}
+
+function toneColor(hex: string, tone: number): string {
+  const value = hex.replace("#", "");
+  if (value.length !== 6 || tone === 0) return hex;
+  const channels = [0, 2, 4].map((offset) => Number.parseInt(value.slice(offset, offset + 2), 16));
+  const target = tone > 0 ? 0 : 255;
+  const amount = Math.min(1, Math.abs(tone) / 40);
+  const mixed = channels.map((channel) => Math.round(channel + (target - channel) * amount));
+  return `#${mixed.map((channel) => channel.toString(16).padStart(2, "0")).join("")}`;
+}
+
+function legTiming(legCount: number): {
+  leg: number;
+  start: (index: number) => number;
+  repeat: string;
+  cycle: number;
+} {
+  const legs = Math.max(1, legCount);
+  const leg = activeAnimation.duration / legs;
+  const pause = activeAnimation.pause;
+  return {
+    leg,
+    start: (index) => index * (leg + pause),
+    repeat: activeAnimation.loop ? "infinite" : "1",
+    cycle: legs * leg + Math.max(0, legs - 1) * pause,
+  };
+}
+
+function revealStyle(index: number, stopCount: number): string {
+  if (!animateJourney || !activeAnimation.reveal) return "";
+  const timing = legTiming(Math.max(1, stopCount - 1));
+  const delay = index === 0 ? 0 : timing.start(index - 1) + timing.leg;
+  if (!activeAnimation.loop) {
+    return ` style="opacity:0;animation: journey-reveal 0.01s linear ${delay}s 1 forwards"`;
+  }
+  return ` style="opacity:0;animation: journey-reveal-${index} ${timing.cycle}s linear 0s infinite"`;
+}
+
+function routeDraw(
+  index: number,
+  timing: { leg: number; start: (index: number) => number; cycle: number },
+): string {
+  if (!activeAnimation.loop) {
+    return ` pathLength="1" stroke-dasharray="1" stroke-dashoffset="1" style="animation: journey-draw ${timing.leg}s linear ${timing.start(index)}s 1 forwards"`;
+  }
+  return ` pathLength="1" stroke-dasharray="1" stroke-dashoffset="1" style="animation: journey-draw-${index} ${timing.cycle}s linear 0s infinite"`;
+}
+
+function travelerMarkup(
+  stops: Location[],
+  layout: JourneyLayout,
+  palette: Palette,
+  geography: Geography,
+  doc: MapDocument,
+): string {
+  const legs = routeLegs(stops, layout, geography, doc);
+  if (legs.length === 0) return "";
+  const timing = legTiming(legs.length);
+  const clock = activeAnimation.loop
+    ? `<animate id="journey-cycle" attributeName="opacity" begin="0s;journey-cycle.end" dur="${timing.cycle}s" values="0;0" />`
+    : "";
+  const travelers = legs
+    .map((leg, index) => {
+      const begin = timing.start(index);
+      const start = activeAnimation.loop ? `${begin}s;journey-cycle.begin+${begin}s` : `${begin}s`;
+      return `<circle class="journey-traveler" r="${round(7 * activeLook.dotScale)}" fill="${paint("--map-route", palette.route)}" opacity="0">
+<animate attributeName="opacity" begin="${start}" dur="${timing.leg}s" values="1;1" fill="freeze" />
+<animateMotion begin="${start}" dur="${timing.leg}s" fill="freeze" path="${leg.d}" />
+</circle>`;
+    })
+    .join("");
+  return `${clock}${travelers}`;
+}
+
+function animationCss(): string {
+  const reduced = `@media (prefers-reduced-motion: reduce) {
+  .journey-route { stroke-dashoffset: 0 !important; animation: none !important; }
+  .journey-stop, .journey-landmark { opacity: 1 !important; animation: none !important; }
+  .journey-traveler { display: none; }
+}`;
+  if (!activeAnimation.loop) {
+    return `@keyframes journey-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes journey-reveal { from { opacity: 0; } to { opacity: 1; } }
+.journey-traveler { pointer-events: none; }
+${reduced}`;
+  }
+  return `${loopKeyframes()}
+.journey-traveler { pointer-events: none; }
+${reduced}`;
+}
+
+function loopKeyframes(): string {
+  const legs = Math.max(1, animateLegCount);
+  const timing = legTiming(legs);
+  const rules: string[] = [];
+  for (let index = 0; index < legs; index++) {
+    const start = pct(timing.start(index), timing.cycle);
+    const end = pct(timing.start(index) + timing.leg, timing.cycle);
+    rules.push(
+      `@keyframes journey-draw-${index} { 0%, ${start}% { stroke-dashoffset: 1; } ${end}%, 100% { stroke-dashoffset: 0; } }`,
+    );
+  }
+  for (let index = 0; index < legs + 1; index++) {
+    const delay = index === 0 ? 0 : timing.start(index - 1) + timing.leg;
+    const appear = pct(delay, timing.cycle);
+    const shown = Math.min(100, appear + 0.2);
+    rules.push(`@keyframes journey-reveal-${index} { 0%, ${appear}% { opacity: 0; } ${shown}%, 100% { opacity: 1; } }`);
+  }
+  return rules.join("\n");
+}
+
+function pct(value: number, total: number): number {
+  if (total <= 0) return 0;
+  return Math.round((value / total) * 1000) / 10;
+}
+
 function journeyFont(): string {
   return activeTheme === "variables" ? SITE_FONT : JOURNEY_FONT;
 }
@@ -1009,7 +1174,8 @@ function journeyStyle(theme: ThemeKind, palette: Palette): string {
 .journey-card-title { font-family: ${font}; font-weight: 700; letter-spacing: -0.25px; }
 .journey-card-dates { font-family: ${font}; font-weight: 400; letter-spacing: -0.25px; }
 .journey-metric-label { font-family: ${font}; font-weight: 700; letter-spacing: -0.25px; }
-.journey-metric-value { font-family: ${font}; font-weight: 400; letter-spacing: -0.25px; }`;
+.journey-metric-value { font-family: ${font}; font-weight: 400; letter-spacing: -0.25px; }
+${animateJourney ? animationCss() : ""}`;
   if (theme !== "variables") {
     return `${faces}
 .journey-land { fill: ${palette.land}; }

@@ -34,6 +34,30 @@ export type Location = {
   nudge?: Nudge;
 };
 
+export type RouteMode = "roads" | "curve";
+
+export type MapLook = {
+  zoom: number;
+  contourWidth: number;
+  landTone: number;
+  waterTone: number;
+  dotScale: number;
+  labelScale: number;
+  routeWidth: number;
+  routeMode: RouteMode;
+  showLocator: boolean;
+  showCard: boolean;
+  showBadge: boolean;
+};
+
+export type MapAnimation = {
+  duration: number;
+  pause: number;
+  loop: boolean;
+  movingDot: boolean;
+  reveal: boolean;
+};
+
 export type MapDocument = {
   id: string;
   title: string;
@@ -55,7 +79,10 @@ export type MapDocument = {
   extent?: [west: number, south: number, east: number, north: number];
   inset?: number;
   mapDx?: number;
+  mapDy?: number;
   terrainDetail?: "standard" | "fine";
+  look: MapLook;
+  animation: MapAnimation;
   metrics: Metric[];
   regionName?: string;
   regionLat?: number;

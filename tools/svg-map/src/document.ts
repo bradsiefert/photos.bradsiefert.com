@@ -3,12 +3,15 @@ import type {
   FrameKind,
   LabelAnchor,
   Location,
+  MapAnimation,
   MapDocument,
+  MapLook,
   Mark,
   Metric,
   Nudge,
   PlaceRole,
   ProjectionKind,
+  RouteMode,
   ThemeKind,
 } from "./types";
 
@@ -44,11 +47,39 @@ export function createDocument(): MapDocument {
     composition: "locator",
     theme: "light",
     showRoute: true,
+    look: defaultLook(),
+    animation: defaultAnimation(),
     metrics: [],
     showLand: true,
     showLakes: true,
     showTerrain: true,
     locations: [],
+  };
+}
+
+export function defaultLook(): MapLook {
+  return {
+    zoom: 1,
+    contourWidth: 0.85,
+    landTone: 0,
+    waterTone: 0,
+    dotScale: 1,
+    labelScale: 1,
+    routeWidth: 7,
+    routeMode: "roads",
+    showLocator: true,
+    showCard: true,
+    showBadge: true,
+  };
+}
+
+export function defaultAnimation(): MapAnimation {
+  return {
+    duration: 6,
+    pause: 0.45,
+    loop: false,
+    movingDot: true,
+    reveal: true,
   };
 }
 
@@ -81,7 +112,10 @@ export function serializeDocument(doc: MapDocument): string {
       ...(doc.extent ? { extent: doc.extent } : {}),
       ...(doc.inset != null ? { inset: doc.inset } : {}),
       ...(doc.mapDx != null ? { mapDx: doc.mapDx } : {}),
+      ...(doc.mapDy != null ? { mapDy: doc.mapDy } : {}),
       ...(doc.terrainDetail === "fine" ? { terrainDetail: "fine" } : {}),
+      look: doc.look,
+      animation: doc.animation,
       metrics: doc.metrics,
       ...(regionName ? { regionName } : {}),
       ...(regionPlaced ? { regionLat: doc.regionLat, regionLng: doc.regionLng } : {}),
@@ -150,7 +184,10 @@ export function normalizeDocument(value: unknown): MapDocument {
     ...(extentOf(record.extent) ? { extent: extentOf(record.extent) } : {}),
     ...(insetOf(record.inset) != null ? { inset: insetOf(record.inset) } : {}),
     ...(mapDxOf(record.mapDx) != null ? { mapDx: mapDxOf(record.mapDx) } : {}),
+    ...(mapDxOf(record.mapDy) != null ? { mapDy: mapDxOf(record.mapDy) } : {}),
     ...(record.terrainDetail === "fine" ? { terrainDetail: "fine" as const } : {}),
+    look: lookOf(record.look),
+    animation: animationOf(record.animation),
     metrics: metricsOf(record.metrics),
     ...(regionName ? { regionName } : {}),
     ...(regionName && Number.isFinite(regionLat) && Number.isFinite(regionLng)
@@ -238,6 +275,48 @@ function mapDxOf(value: unknown): number | undefined {
   const dx = numberOr(value, Number.NaN);
   if (!Number.isFinite(dx) || dx === 0 || Math.abs(dx) > 160) return undefined;
   return dx;
+}
+
+function lookOf(value: unknown): MapLook {
+  const fallback = defaultLook();
+  if (!value || typeof value !== "object") return fallback;
+  const record = value as Record<string, unknown>;
+  return {
+    zoom: clampNumber(record.zoom, fallback.zoom, 0.6, 1.8),
+    contourWidth: clampNumber(record.contourWidth, fallback.contourWidth, 0.3, 2.4),
+    landTone: clampNumber(record.landTone, fallback.landTone, -40, 40),
+    waterTone: clampNumber(record.waterTone, fallback.waterTone, -40, 40),
+    dotScale: clampNumber(record.dotScale, fallback.dotScale, 0.6, 1.8),
+    labelScale: clampNumber(record.labelScale, fallback.labelScale, 0.7, 1.6),
+    routeWidth: clampNumber(record.routeWidth, fallback.routeWidth, 2, 14),
+    routeMode: routeModeOr(record.routeMode),
+    showLocator: record.showLocator !== false,
+    showCard: record.showCard !== false,
+    showBadge: record.showBadge !== false,
+  };
+}
+
+function animationOf(value: unknown): MapAnimation {
+  const fallback = defaultAnimation();
+  if (!value || typeof value !== "object") return fallback;
+  const record = value as Record<string, unknown>;
+  return {
+    duration: clampNumber(record.duration, fallback.duration, 2, 20),
+    pause: clampNumber(record.pause, fallback.pause, 0, 2),
+    loop: record.loop === true,
+    movingDot: record.movingDot !== false,
+    reveal: record.reveal !== false,
+  };
+}
+
+function routeModeOr(value: unknown): RouteMode {
+  return value === "curve" ? "curve" : "roads";
+}
+
+function clampNumber(value: unknown, fallback: number, min: number, max: number): number {
+  const next = numberOr(value, fallback);
+  if (!Number.isFinite(next)) return fallback;
+  return Math.min(max, Math.max(min, next));
 }
 
 function metricsOf(value: unknown): Metric[] {

@@ -1,10 +1,8 @@
 # SVG map
 
-A local tool that draws a flat locator: a cropped land or country shape, lakes, and the places you add. US frames also get thin contour lines from USGS 3DEP elevation, and a more detailed shoreline from USGS hydrography. Journey drive legs follow Census TIGER roads when a land route exists, and otherwise keep a simple curve. It writes one SVG file.
+A local Vite tool for drawing journey maps and exporting them into a journal. The photography site does not run this app. It only serves the SVG files the tool writes under `public/maps/`.
 
-The photography site does not run this app and does not read this folder. Download the SVG and add that file to a journal page when you want the map on the site.
-
-## Install and run
+## Run
 
 From this directory:
 
@@ -13,10 +11,24 @@ npm install
 npm run dev
 ```
 
-Vite serves the authoring page at <http://localhost:5173/>.
+Open http://localhost:5173/.
 
-Paste lines of `Name, latitude, longitude`, paste a GeoJSON set of points, or click the preview. The frame refits as the list changes. Download SVG saves a standalone file.
+## Use
 
-Journey maps use a circular crop, a locator inset, and an info card. When the route is on, stops are numbered in location-list order. When the route is off, stops are clear unnumbered dots. A leg such as `drive` or `hike` is stored on the stop it arrives at. Landmarks are drawn without a stop number. Dates sit under the title. Other metrics form one row, and a missing or placeholder value is left out. Light and Dark SVG buttons write separate files. The Variables theme uses the site font name `SFM` and the site color variables so an inline SVG can follow the page. An SVG opened as an image cannot see `body[dark-mode]`. Light and dark files embed a JetBrains Mono subset so the type still draws when the SVG is used as an image. The site face `SFM` is Apple SF Mono, and that license does not allow embedding it in these files.
+1. Load Grand Teton, Sedona, or Catalina, open a saved map JSON, or start a new journey.
+2. Add places by clicking the circle, searching, or pasting `Name, latitude, longitude`.
+3. Rename a place, set its label side, mark it as a stop or a landmark, drag the row to change travel order, or delete it.
+4. Edit the title, dates, metrics, and badge.
+5. Use the dials for zoom and position, contour detail and strength, land and water tone, dot and label size, route, locator, card, badge, theme, and animation.
+6. Play or replay the route. Static preview stays available.
+7. Pick a journal and export. The dev server writes light and dark SVGs, the animated pair when that box is checked, and `journey.json`, into `public/maps/<year>/<slug>/`. It asks before overwriting. Copy the Vue or React snippet onto the journal page yourself. The snippet follows the site `body[dark-mode]` toggle.
 
-`npm run render-sample` draws the Grand Cayman sample and checks that the SVG contains the land shape, dots, and labels. It also checks that contour coordinates come from the elevation raster georeference, not from the request box, and that journey labels stay inside the circle without covering dots, the route, other labels, the locator, or the card. Coastal journey frames fill the circle with water, draw real land on top, leave clipped ocean edges unstroked, and keep each corner region as water.
+Download and copy still write a standalone SVG. An animated SVG uses CSS and SMIL only, so it can play inside an `<img>`. If the viewer prefers reduced motion, the file shows the finished map.
+
+`npm run render-sample` still checks the sample drawings.
+
+## Notes
+
+Journey maps use the site palette. Light and dark files embed a JetBrains Mono subset so the type draws when the SVG is used as an image. The site face `SFM` is Apple SF Mono, and that license does not allow embedding it here.
+
+DialKit supplies the dial panel. It is MIT licensed and runs here through its plain JavaScript adapter, so the map renderer stays framework-free.
