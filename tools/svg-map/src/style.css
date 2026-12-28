@@ -128,7 +128,16 @@ h2 {
   display: flex;
   gap: 0.4rem;
   align-items: center;
+  justify-content: flex-start;
+  width: fit-content;
   margin: 0.4rem 0 0.8rem;
+}
+
+.map-check input[type="checkbox"] {
+  width: auto;
+  min-width: 1rem;
+  margin: 0;
+  flex: 0 0 auto;
 }
 
 input,

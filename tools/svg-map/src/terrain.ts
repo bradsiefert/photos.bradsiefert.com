@@ -43,7 +43,7 @@ export async function loadTerrainContours(
   if (!frameInUnitedStates(west, south, east, north)) return null;
 
   const grid = await loadElevationGrid(west, south, east, north, viewWidth, viewHeight, detail);
-  if (!grid) return null;
+  if (!grid || !gridCoversBounds(grid, west, south, east, north)) return null;
   const interval = detail === "fine" ? 40 : chooseInterval(grid, viewWidth, viewHeight);
   const traced = traceContours(grid, interval);
   const lines = detail === "fine" ? thinSteepContours(traced, grid, interval, viewWidth, viewHeight) : traced;
@@ -561,11 +561,30 @@ export async function loadElevationGrid(
   };
   // Multiples of the 128px tile size. Other sizes have come back with empty tiles.
   const sampleSize = detail === "fine" ? 768 : viewWidth >= 700 || viewHeight >= 700 ? 384 : 128;
+  const sizes = [sampleSize];
+  if (sampleSize === 768) sizes.push(512, 384);
+  else if (sampleSize === 384) sizes.push(256);
+  for (const size of sizes) {
+    const grid = await fetchElevation(request, size, size);
+    if (grid && gridCoversBounds(grid, west, south, east, north)) return grid;
+  }
+  return null;
+}
+
+export function gridCoversBounds(
+  grid: ElevationGrid,
+  west: number,
+  south: number,
+  east: number,
+  north: number,
+): boolean {
+  const lngSlack = Math.max(1e-4, (east - west) * 0.01);
+  const latSlack = Math.max(1e-4, (north - south) * 0.01);
   return (
-    (await fetchElevation(request, sampleSize, sampleSize)) ??
-    (sampleSize === 768 ? await fetchElevation(request, 512, 512) : null) ??
-    (sampleSize >= 384 ? await fetchElevation(request, 384, 384) : null) ??
-    (sampleSize === 384 ? await fetchElevation(request, 256, 256) : null)
+    grid.west <= west + lngSlack &&
+    grid.east >= east - lngSlack &&
+    grid.south <= south + latSlack &&
+    grid.north >= north - latSlack
   );
 }
 

@@ -8,8 +8,10 @@ import {
   projectMapPoint,
   renderMap,
 } from "../src/render.ts";
-import { journeyLayoutIssues } from "../src/journey-layout.ts";
-import { elevationGridFromTiff, gridCoordinate, sampleGridElevation } from "../src/terrain.ts";
+import { journeyContourCoverageIssues, journeyLayoutIssues } from "../src/journey-layout.ts";
+import { journeyVisibleBounds, renderJourney } from "../src/journey.ts";
+import { loadDetailedShore } from "../src/shore.ts";
+import { elevationGridFromTiff, gridCoordinate, gridCoversBounds, loadTerrainContours, sampleGridElevation } from "../src/terrain.ts";
 import type { FeatureCollection, Geography, MapDocument } from "../src/types.ts";
 
 const root = resolve(import.meta.dirname, "..");
@@ -189,6 +191,41 @@ const lakesDoc: MapDocument = {
 const lakeSvg = renderMap(lakesDoc, geography);
 check("lakes draw on a Great Lakes frame", pathsWithClass(lakeSvg, "map-lake").length > 0);
 
+const clippedContours = `<svg viewBox="0 0 1080 1024"><circle class="journey-map-disk" cx="500" cy="440" r="392" /><path class="journey-contour" d="M420 360L660 360L660 520L420 520L420 360" /></svg>`;
+check("clipped contours fail the circle coverage check", journeyContourCoverageIssues(clippedContours).length > 0);
+const coveringPoints = Array.from({ length: 36 }, (_, index) => {
+  const angle = (index / 36) * Math.PI * 2;
+  return `${index === 0 ? "M" : "L"}${(500 + Math.cos(angle) * 370).toFixed(1)} ${(440 + Math.sin(angle) * 370).toFixed(1)}`;
+}).join("");
+const coveringContours = `<svg viewBox="0 0 1080 1024"><circle class="journey-map-disk" cx="500" cy="440" r="392" /><path class="journey-contour" d="${coveringPoints}" /></svg>`;
+check("edge-to-edge contours pass the circle coverage check", journeyContourCoverageIssues(coveringContours).length === 0);
+check(
+  "a short elevation grid does not cover the visible frame",
+  !gridCoversBounds(
+    {
+      west: -111.1,
+      south: 43.5,
+      east: -110.6,
+      north: 43.9,
+      originLng: -111.1,
+      originLat: 43.9,
+      scaleX: 0.01,
+      scaleY: 0.01,
+      width: 4,
+      height: 4,
+      values: new Float32Array(16),
+    },
+    -111.34,
+    43.29,
+    -110.16,
+    44.15,
+  ),
+);
+
+await checkLandContours("grand-teton-journey.json", tetonGeography);
+await checkLandContours("sedona-journey.json", tetonGeography);
+await checkLandContours("catalina-island-journey.json", tetonGeography);
+
 const outPath = "/tmp/grand-cayman.svg";
 writeFileSync(outPath, svg);
 
@@ -299,6 +336,30 @@ function shiftedExtentFixture(): ArrayBuffer {
   tie.forEach((value, index) => view.setFloat64(tieOffset + index * 8, value, true));
   values.forEach((value, index) => view.setFloat32(pixelOffset + index * 4, value, true));
   return bytes;
+}
+
+async function checkLandContours(name: string, base: Geography): Promise<void> {
+  const journey = normalizeDocument(JSON.parse(readFileSync(resolve(root, "maps", name), "utf8")));
+  const bounds = journeyVisibleBounds(journey);
+  check(`${name} has visible bounds`, bounds !== null);
+  if (!bounds) return;
+  const terrain = await loadTerrainContours(
+    bounds[0],
+    bounds[1],
+    bounds[2],
+    bounds[3],
+    1080,
+    1080,
+    journey.terrainDetail === "fine" ? "fine" : "standard",
+  );
+  const shore = await loadDetailedShore(bounds[0], bounds[1], bounds[2], bounds[3]);
+  check(`${name} loads contours for the visible frame`, terrain !== null && terrain.lines.length > 0);
+  const svg = renderJourney(
+    journey,
+    { ...base, terrain, water: shore?.water ?? null, shoreLand: shore?.land ?? null },
+    "light",
+  );
+  for (const issue of journeyContourCoverageIssues(svg)) check(`${name} contour coverage: ${issue}`, false);
 }
 
 function pathsWithClass(source: string, className: string): string[] {

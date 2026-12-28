@@ -93,6 +93,69 @@ export function journeyLayoutIssues(svg: string): string[] {
   return issues;
 }
 
+export function journeyContourCoverageIssues(svg: string): string[] {
+  const issues: string[] = [];
+  const map = circleFrom(svg, "journey-map-disk");
+  if (!map) return ["map circle is missing"];
+  const points = contourPoints(svg).filter(([x, y]) => {
+    const dx = x - map.cx;
+    const dy = y - map.cy;
+    return dx * dx + dy * dy <= map.r * map.r;
+  });
+  if (points.length < 24) {
+    issues.push("contours do not cover the visible circle");
+    return issues;
+  }
+  if (svg.includes('data-coast="ocean"')) {
+    const land = landBounds(svg);
+    if (!land) {
+      issues.push("coastal land is missing");
+      return issues;
+    }
+    const left = Math.min(...points.map((point) => point[0]));
+    const right = Math.max(...points.map((point) => point[0]));
+    const top = Math.min(...points.map((point) => point[1]));
+    const bottom = Math.max(...points.map((point) => point[1]));
+    if (left > land.west + 28 || right < land.east - 28 || top > land.south + 28 || bottom < land.north - 28) {
+      issues.push("contours do not cover the land inside the circle");
+    }
+    return issues;
+  }
+  const margin = 36;
+  const left = Math.min(...points.map((point) => point[0]));
+  const right = Math.max(...points.map((point) => point[0]));
+  const top = Math.min(...points.map((point) => point[1]));
+  const bottom = Math.max(...points.map((point) => point[1]));
+  if (left > map.cx - map.r + margin) issues.push("contours stop short of the left edge");
+  if (right < map.cx + map.r - margin) issues.push("contours stop short of the right edge");
+  if (top > map.cy - map.r + margin) issues.push("contours stop short of the top edge");
+  if (bottom < map.cy + map.r - margin) issues.push("contours stop short of the bottom edge");
+  return issues;
+}
+
+function contourPoints(svg: string): Array<[number, number]> {
+  const points: Array<[number, number]> = [];
+  for (const match of svg.matchAll(/<path class="journey-contour" d="([^"]*)"/g)) {
+    for (const point of match[1].matchAll(/[ML](-?[0-9.]+) (-?[0-9.]+)/g)) {
+      points.push([Number(point[1]), Number(point[2])]);
+    }
+  }
+  return points;
+}
+
+function landBounds(svg: string): { west: number; east: number; south: number; north: number } | null {
+  const path = svg.match(/<path class="journey-land" d="([^"]*)"/)?.[1];
+  if (!path) return null;
+  const points = [...path.matchAll(/[ML](-?[0-9.]+)[ ,](-?[0-9.]+)/g)].map((match) => [Number(match[1]), Number(match[2])] as [number, number]);
+  if (points.length === 0) return null;
+  return {
+    west: Math.min(...points.map((point) => point[0])),
+    east: Math.max(...points.map((point) => point[0])),
+    south: Math.min(...points.map((point) => point[1])),
+    north: Math.max(...points.map((point) => point[1])),
+  };
+}
+
 function circleFrom(svg: string, className: string): Circle | null {
   const match = svg.match(new RegExp(`<circle class="${className}" cx="([^"]+)" cy="([^"]+)" r="([^"]+)"`));
   if (!match) return null;

@@ -32,9 +32,20 @@ let doc = journeyDocument(normalizeDocument(tetonDocument));
 let selectedId: string | null = null;
 let terrainToken = 0;
 let terrainKey = "";
+let terrainLoading = false;
+let terrainTimer = 0;
 let previewAnimated = false;
 let applyingDial = false;
 let dragId: string | null = null;
+const terrainCache = new Map<
+  string,
+  {
+    water: Geography["water"];
+    shoreLand: Geography["shoreLand"];
+    roads: Geography["roads"];
+    terrain: Geography["terrain"];
+  }
+>();
 
 const titleInput = requiredInput("map-title");
 const datesInput = requiredInput("map-dates");
@@ -132,13 +143,21 @@ requiredElement("reset-dials").addEventListener("click", () => {
   void refreshTerrain();
   setStatus("Dials reset.");
 });
-requiredElement("download-light").addEventListener("click", () => download(`${fileBase()}-light.svg`, journeySvg("light", false), "image/svg+xml"));
-requiredElement("download-dark").addEventListener("click", () => download(`${fileBase()}-dark.svg`, journeySvg("dark", false), "image/svg+xml"));
+requiredElement("download-light").addEventListener("click", () => {
+  if (!terrainReady()) return;
+  download(`${fileBase()}-light.svg`, journeySvg("light", false), "image/svg+xml");
+});
+requiredElement("download-dark").addEventListener("click", () => {
+  if (!terrainReady()) return;
+  download(`${fileBase()}-dark.svg`, journeySvg("dark", false), "image/svg+xml");
+});
 requiredElement("download-animated").addEventListener("click", () => {
+  if (!terrainReady()) return;
   download(`${fileBase()}-animated-light.svg`, journeySvg("light", true), "image/svg+xml");
   download(`${fileBase()}-animated-dark.svg`, journeySvg("dark", true), "image/svg+xml");
 });
 requiredElement("copy-svg").addEventListener("click", () => {
+  if (!terrainReady()) return;
   void navigator.clipboard.writeText(journeySvg(doc.theme === "dark" ? "dark" : "light", previewAnimated));
   setStatus("Copied the SVG.");
 });
@@ -316,8 +335,8 @@ function applyDial(values: Record<string, Record<string, string | number | boole
   doc.inset = undefined;
   if (detail === "fine") doc.terrainDetail = "fine";
   else delete doc.terrainDetail;
-  if (detailChanged) void refreshTerrain();
-  else paintPreview();
+  paintPreview();
+  if (detailChanged || terrainKey !== currentTerrainKey()) scheduleTerrainRefresh();
 }
 
 function syncDial(): void {
@@ -493,31 +512,103 @@ async function searchPlaces(): Promise<void> {
   setStatus(body.places?.length ? "Pick a search result." : "No places found.");
 }
 
+function currentTerrainKey(): string {
+  const bounds = visibleBounds(doc, geography);
+  if (!bounds) return "";
+  return `${bounds.map((value) => value.toFixed(4)).join(",")}|${doc.terrainDetail ?? "standard"}`;
+}
+
+function terrainReady(): boolean {
+  const bounds = visibleBounds(doc, geography);
+  if (!bounds) {
+    setStatus("Add a place before exporting.");
+    return false;
+  }
+  if (!frameInUnitedStates(bounds[0], bounds[1], bounds[2], bounds[3]) || doc.showTerrain === false) {
+    return !terrainLoading;
+  }
+  if (terrainLoading || terrainKey !== currentTerrainKey() || !geography.terrain) {
+    setStatus("Wait for contours to finish loading.");
+    return false;
+  }
+  return true;
+}
+
+function scheduleTerrainRefresh(): void {
+  window.clearTimeout(terrainTimer);
+  terrainTimer = window.setTimeout(() => {
+    void refreshTerrain();
+  }, 280);
+}
+
+function applyTerrainCache(key: string): boolean {
+  const cached = terrainCache.get(key);
+  if (!cached) return false;
+  geography.water = cached.water ?? null;
+  geography.shoreLand = cached.shoreLand ?? null;
+  geography.roads = cached.roads ?? null;
+  geography.terrain = cached.terrain ?? null;
+  terrainKey = key;
+  terrainLoading = false;
+  return true;
+}
+
+function clearStaleTerrain(): void {
+  geography.water = null;
+  geography.shoreLand = null;
+  geography.roads = null;
+  geography.terrain = null;
+  terrainKey = "";
+}
+
 async function refreshTerrain(): Promise<void> {
   const token = ++terrainToken;
   geography.park = doc.boundary === "grand-teton" ? grandTetonBoundary : null;
-  paintPreview();
   const bounds = visibleBounds(doc, geography);
-  if (!bounds || !frameInUnitedStates(bounds[0], bounds[1], bounds[2], bounds[3])) return;
-  const key = `${bounds.map((value) => value.toFixed(4)).join(",")}|${doc.terrainDetail ?? "standard"}`;
-  if (key === terrainKey && geography.terrain) {
+  if (!bounds || !frameInUnitedStates(bounds[0], bounds[1], bounds[2], bounds[3])) {
+    clearStaleTerrain();
+    terrainLoading = false;
     paintPreview();
     return;
   }
+  const key = currentTerrainKey();
+  if (key === terrainKey && geography.terrain) {
+    terrainLoading = false;
+    paintPreview();
+    return;
+  }
+  if (applyTerrainCache(key)) {
+    paintPreview();
+    setStatus("Map updated.");
+    return;
+  }
+  clearStaleTerrain();
+  terrainLoading = true;
+  paintPreview();
   setStatus("Loading contours and shore…");
-  const shore = await loadDetailedShore(bounds[0], bounds[1], bounds[2], bounds[3]);
-  const roads = await loadRoads(bounds[0], bounds[1], bounds[2], bounds[3]);
+  const shorePromise = loadDetailedShore(bounds[0], bounds[1], bounds[2], bounds[3]);
+  const roadsPromise = loadRoads(bounds[0], bounds[1], bounds[2], bounds[3]);
   const contours = doc.showTerrain
     ? await loadTerrainContours(bounds[0], bounds[1], bounds[2], bounds[3], 1080, 1080, doc.terrainDetail === "fine" ? "fine" : "standard")
     : null;
   if (token !== terrainToken) return;
+  geography.terrain = contours;
+  terrainKey = key;
+  terrainLoading = false;
+  paintPreview();
+  setStatus(contours || doc.showTerrain === false ? "Map updated." : "Contours did not load for this frame.");
+  const [shore, roads] = await Promise.all([shorePromise, roadsPromise]);
+  if (token !== terrainToken) return;
   geography.water = shore?.water ?? null;
   geography.shoreLand = shore?.land ?? null;
   geography.roads = roads;
-  geography.terrain = contours;
-  terrainKey = key;
+  terrainCache.set(key, {
+    water: geography.water,
+    shoreLand: geography.shoreLand,
+    roads: geography.roads,
+    terrain: geography.terrain,
+  });
   paintPreview();
-  setStatus("Map updated.");
 }
 
 function paintPreview(): void {
@@ -529,7 +620,11 @@ function paintPreview(): void {
 }
 
 function journeySvg(theme: ThemeKind, animate: boolean): string {
-  return renderJourney(doc, geography, theme, { animate });
+  const frameGeography =
+    terrainKey === currentTerrainKey()
+      ? geography
+      : { ...geography, terrain: null, water: null, shoreLand: null, roads: null };
+  return renderJourney(doc, frameGeography, theme, { animate });
 }
 
 function onPreviewClick(event: MouseEvent): void {
@@ -562,6 +657,7 @@ async function loadJournals(): Promise<void> {
 }
 
 async function exportJournal(): Promise<void> {
+  if (!terrainReady()) return;
   const [year, slug] = journalPick.value.split("/");
   if (!year || !slug) {
     setStatus("Pick a journal.");
@@ -616,8 +712,9 @@ function updateSnippets(): void {
 }
 
 function vueSnippet(folder: string, light: string, dark: string): string {
-  return `<img class="journey-map journey-map-light" src="${folder}/${light}" alt="${doc.title}" />
-<img class="journey-map journey-map-dark" src="${folder}/${dark}" alt="" />
+  const alt = escapeAttr(doc.title.trim() || "Map");
+  return `<img class="journey-map journey-map-light" src="${folder}/${light}" alt="${alt}" />
+<img class="journey-map journey-map-dark" src="${folder}/${dark}" alt="${alt}" />
 
 <style>
 .journey-map { display: block; width: 100%; height: auto; }
@@ -628,8 +725,9 @@ body[dark-mode] .journey-map-dark { display: block; }
 }
 
 function reactSnippet(folder: string, light: string, dark: string): string {
-  return `<img className="journey-map journey-map-light" src="${folder}/${light}" alt="${doc.title}" />
-<img className="journey-map journey-map-dark" src="${folder}/${dark}" alt="" />
+  const alt = escapeAttr(doc.title.trim() || "Map");
+  return `<img className="journey-map journey-map-light" src="${folder}/${light}" alt="${alt}" />
+<img className="journey-map journey-map-dark" src="${folder}/${dark}" alt="${alt}" />
 
 /* CSS */
 .journey-map { display: block; width: 100%; height: auto; }

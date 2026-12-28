@@ -19,13 +19,13 @@ Open http://localhost:5173/.
 2. Add places by clicking the circle, searching, or pasting `Name, latitude, longitude`.
 3. Rename a place, set its label side, mark it as a stop or a landmark, drag the handle to change travel order, or delete it.
 4. Edit the title, dates, metrics, and badge.
-5. Use the dials for zoom and position, contour detail and strength, land and water tone, dot and label size, route, locator, card, badge, theme, and animation.
+5. Use the dials for zoom and position, contour detail and strength, land and water tone, dot and label size, route, locator, card, badge, theme, and animation. Zoom and pan reload contours for the new frame.
 6. Play or replay the route. Static preview stays available.
-7. Pick a journal and export. The dev server writes light and dark SVGs, the animated pair when that box is checked, and `journey.json`, into `public/maps/<year>/<slug>/`. It asks before overwriting. Copy the Vue or React snippet onto the journal page yourself. The snippet follows the site `body[dark-mode]` toggle.
+7. Pick a journal and export. Wait until contours finish loading for the current frame. The dev server writes light and dark SVGs, the animated pair when that box is checked, and `journey.json`, into `public/maps/<year>/<slug>/`. It asks before overwriting. Copy the Vue or React snippet onto the journal page yourself. The snippet follows the site `body[dark-mode]` toggle. Both images use the map title as alt text.
 
 Download and copy still write a standalone SVG. An animated SVG uses CSS and SMIL only, so it can play inside an `<img>`. If the viewer prefers reduced motion, the file shows the finished map.
 
-`npm run render-sample` still checks the sample drawings.
+`npm run render-sample` still checks the sample drawings, including contour coverage of the visible circle on land.
 
 ## Notes
 
