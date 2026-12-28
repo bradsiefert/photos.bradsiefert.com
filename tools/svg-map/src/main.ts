@@ -211,6 +211,11 @@ locationList.addEventListener("click", (event) => {
   if (id) selectedId = id;
 });
 locationList.addEventListener("dragstart", (event) => {
+  const target = event.target;
+  if (!(target instanceof Element) || !target.closest(".location-handle")) {
+    event.preventDefault();
+    return;
+  }
   const row = eventTargetRow(event);
   dragId = row?.dataset.locationId ?? null;
 });
@@ -386,25 +391,30 @@ function setDates(value: string): void {
 
 function paintLocations(): void {
   locationList.replaceChildren();
+  let stopNumber = 0;
   for (const location of doc.locations) {
+    const number = location.role === "stop" ? ++stopNumber : null;
     const row = document.createElement("div");
     row.className = "location-row";
-    row.draggable = true;
     row.dataset.locationId = location.id;
     if (location.id === selectedId) row.classList.add("location-row-selected");
     row.innerHTML = `
+      <button type="button" class="location-handle" draggable="true" aria-label="Drag to reorder">::</button>
+      <span class="location-number">${number ?? "·"}</span>
       <input data-field="name" value="${escapeAttr(location.name)}" aria-label="Place name" />
-      <select data-field="role" aria-label="Role">
-        <option value="stop"${location.role === "stop" ? " selected" : ""}>Stop</option>
-        <option value="landmark"${location.role === "landmark" ? " selected" : ""}>Landmark</option>
-      </select>
-      <select data-field="label" aria-label="Label side">
-        <option value="n"${location.labelAnchor === "n" ? " selected" : ""}>N</option>
-        <option value="e"${location.labelAnchor === "e" ? " selected" : ""}>E</option>
-        <option value="s"${location.labelAnchor === "s" ? " selected" : ""}>S</option>
-        <option value="w"${location.labelAnchor === "w" ? " selected" : ""}>W</option>
-      </select>
-      <button type="button" class="location-remove button-secondary">Delete</button>
+      <div class="location-controls">
+        <select data-field="role" aria-label="Role">
+          <option value="stop"${location.role === "stop" ? " selected" : ""}>Stop</option>
+          <option value="landmark"${location.role === "landmark" ? " selected" : ""}>Landmark</option>
+        </select>
+        <select data-field="label" aria-label="Label side">
+          <option value="n"${location.labelAnchor === "n" ? " selected" : ""}>N</option>
+          <option value="e"${location.labelAnchor === "e" ? " selected" : ""}>E</option>
+          <option value="s"${location.labelAnchor === "s" ? " selected" : ""}>S</option>
+          <option value="w"${location.labelAnchor === "w" ? " selected" : ""}>W</option>
+        </select>
+        <button type="button" class="location-remove button-secondary">Delete</button>
+      </div>
     `;
     locationList.append(row);
   }

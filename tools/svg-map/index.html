@@ -26,6 +26,20 @@
 
       <div class="map-workspace">
         <section class="map-panel">
+          <h2>Places</h2>
+          <label class="map-field">
+            Search
+            <input id="place-search" type="search" autocomplete="off" placeholder="Jenny Lake" />
+          </label>
+          <div id="search-results" class="search-results"></div>
+          <label class="map-field">
+            Paste GPS
+            <textarea id="paste-lines" rows="3" spellcheck="false" placeholder="Jackson, 43.480, -110.762"></textarea>
+          </label>
+          <button type="button" id="add-lines" class="button-secondary">Add pasted places</button>
+          <p class="map-hint">Click the map to add a place. Drag the handle to change travel order.</p>
+          <div id="location-list" class="location-list"></div>
+
           <h2>Journal</h2>
           <label class="map-field">
             Title
@@ -56,20 +70,6 @@
             Boundary
             <input id="map-boundary" type="text" autocomplete="off" placeholder="grand-teton" />
           </label>
-
-          <h2>Places</h2>
-          <label class="map-field">
-            Search
-            <input id="place-search" type="search" autocomplete="off" placeholder="Jenny Lake" />
-          </label>
-          <div id="search-results" class="search-results"></div>
-          <label class="map-field">
-            Paste GPS
-            <textarea id="paste-lines" rows="3" spellcheck="false" placeholder="Jackson, 43.480, -110.762"></textarea>
-          </label>
-          <button type="button" id="add-lines" class="button-secondary">Add pasted places</button>
-          <p class="map-hint">Click the map to add a place. Drag a row to change travel order.</p>
-          <div id="location-list" class="location-list"></div>
         </section>
 
         <section class="map-stage">

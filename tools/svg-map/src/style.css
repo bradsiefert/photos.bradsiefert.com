@@ -104,10 +104,17 @@ h2 {
 
 .map-workspace {
   display: grid;
-  grid-template-columns: 280px minmax(0, 1fr) 300px;
+  grid-template-columns: minmax(340px, 380px) minmax(0, 1fr) 280px;
   gap: 1rem;
   align-items: start;
   margin-top: 1rem;
+}
+
+.map-panel,
+.map-stage,
+.map-dials,
+.map-export {
+  min-width: 0;
 }
 
 .map-field {
@@ -146,13 +153,52 @@ textarea {
 
 .location-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 6.4rem 3.4rem auto;
-  gap: 0.35rem;
+  grid-template-columns: 1.6rem 1.5rem minmax(0, 1fr);
+  grid-template-areas:
+    "handle number name"
+    "handle controls controls";
+  gap: 0.35rem 0.4rem;
   align-items: center;
-  padding: 0.3rem;
+  padding: 0.4rem;
   border: 1px solid #d5d7db;
   border-radius: 8px;
   background: #ffffff;
+}
+
+button.location-handle {
+  grid-area: handle;
+  align-self: stretch;
+  min-width: 1.6rem;
+  padding: 0.2rem 0;
+  border: 1px solid #b7bcc3;
+  background: #edeeef;
+  color: #4f5562;
+  cursor: grab;
+  letter-spacing: 0;
+}
+
+button.location-handle:hover {
+  background: #d5d7db;
+  color: #121212;
+}
+
+.location-number {
+  grid-area: number;
+  font-weight: 700;
+  text-align: center;
+}
+
+.location-row input[data-field="name"] {
+  grid-area: name;
+  min-width: 0;
+}
+
+.location-controls {
+  grid-area: controls;
+  display: grid;
+  grid-template-columns: minmax(6.5rem, 1fr) 3.4rem auto;
+  gap: 0.35rem;
+  align-items: center;
 }
 
 .location-row-selected {
@@ -202,7 +248,14 @@ textarea {
   border-top: 1px dashed #b7bcc3;
 }
 
-@media (max-width: 1100px) {
+.map-export .map-field,
+.map-export select,
+.map-export textarea {
+  width: 100%;
+  min-width: 0;
+}
+
+@media (max-width: 1199px) {
   .map-workspace {
     grid-template-columns: 1fr;
   }

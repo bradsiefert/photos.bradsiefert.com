@@ -17,7 +17,7 @@ Open http://localhost:5173/.
 
 1. Load Grand Teton, Sedona, or Catalina, open a saved map JSON, or start a new journey.
 2. Add places by clicking the circle, searching, or pasting `Name, latitude, longitude`.
-3. Rename a place, set its label side, mark it as a stop or a landmark, drag the row to change travel order, or delete it.
+3. Rename a place, set its label side, mark it as a stop or a landmark, drag the handle to change travel order, or delete it.
 4. Edit the title, dates, metrics, and badge.
 5. Use the dials for zoom and position, contour detail and strength, land and water tone, dot and label size, route, locator, card, badge, theme, and animation.
 6. Play or replay the route. Static preview stays available.
