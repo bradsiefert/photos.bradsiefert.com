@@ -15,7 +15,7 @@ Open http://localhost:5173/.
 
 ## Use
 
-1. Pick a map from the list, search it, or use New, Duplicate, Rename, and Delete. Load Grand Teton, Sedona, or Catalina, open a saved map JSON, or start a new journey. Each map keeps its own name, journal page, static or animated setting, and last edited time. Switching maps keeps unsaved edits in this browser.
+1. Pick a map from the list, search it, or use New, Duplicate, Rename, and Delete. New starts a blank journey or a copy of Grand Teton, Sedona, or Catalina. The list is the only place to open a map. Each map is saved as its own JSON file in `tools/svg-map/maps/`, so the list survives a browser change, a different port, or cleared site data, and the files can be committed. The browser keeps a copy of unsaved edits until the file write finishes. Maps already stored only in the browser are copied into that folder the next time the tool opens. Deleting a map deletes its file. Each map keeps its own name, journal page, static or animated setting, and last edited time.
 2. Add places by clicking the circle, searching, or pasting `Name, latitude, longitude`.
 3. Rename a place, set its label side, mark it as a stop or a landmark, drag the handle to change travel order, or delete it.
 4. Edit the title, dates, metrics, and badge.

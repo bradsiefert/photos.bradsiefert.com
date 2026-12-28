@@ -1,16 +1,26 @@
 import { createDialKit, createDialRoot } from "dialkit/vanilla";
 import type { DialConfig } from "dialkit/vanilla";
 import "dialkit/vanilla/styles.css";
-import tetonDocument from "../maps/grand-teton-journey.json";
-import sedonaDocument from "../maps/sedona-journey.json";
-import catalinaDocument from "../maps/catalina-island-journey.json";
 import locatorRaw from "../data/us-locator.geojson?raw";
 import parkRaw from "../data/grand-teton-boundary.geojson?raw";
 import landRaw from "../data/land.geojson?raw";
 import lakesRaw from "../data/lakes.geojson?raw";
 import countriesRaw from "../data/countries.geojson?raw";
 import { defaultAnimation, defaultLook, freshMapId, normalizeDocument, serializeDocument, slugify, uniqueId } from "./document";
-import { entryFromDocument, loadLibrary, saveLibrary, seedLibrary, uniqueLibraryId, type MapLibrary } from "./library";
+import {
+  deleteDiskMap,
+  entryFromDocument,
+  loadActiveId,
+  loadDiskMaps,
+  loadLibrary,
+  newerMap,
+  saveDiskMap,
+  saveLibrary,
+  seedLibrary,
+  uniqueLibraryId,
+  type LibraryMap,
+  type MapLibrary,
+} from "./library";
 import { parsePlaceLines } from "./parse";
 import {
   cachedRoadLegsCover,
@@ -34,10 +44,15 @@ const geography: Geography = {
   locator,
 };
 
-let library: MapLibrary = loadLibrary() ?? seedLibrary([tetonDocument, sedonaDocument, catalinaDocument]);
-let doc = journeyDocument(library.maps.find((map) => map.id === library.activeId)?.document ?? normalizeDocument(tetonDocument));
+let library: MapLibrary = { activeId: "", maps: [] };
+let doc = journeyDocument(normalizeDocument({ id: "untitled-journey", title: "Untitled journey", composition: "journey", locations: [] }));
+let tetonDocument: unknown = null;
+let sedonaDocument: unknown = null;
+let catalinaDocument: unknown = null;
+let libraryReady = false;
 let selectedId: string | null = null;
 let persistTimer = 0;
+let persistPending = false;
 let toolDark = localStorage.getItem("svg-map-tool-theme") === "dark";
 let terrainToken = 0;
 let terrainKey = "";
@@ -107,24 +122,24 @@ requiredElement("tool-theme").addEventListener("click", () => {
   toolDark = !toolDark;
   applyToolTheme();
 });
-requiredElement("load-teton").addEventListener("click", () => openSample(tetonDocument, "Loaded Grand Teton."));
-requiredElement("load-sedona").addEventListener("click", () => openSample(sedonaDocument, "Loaded Sedona."));
-requiredElement("load-catalina").addEventListener("click", () => openSample(catalinaDocument, "Loaded Catalina Island."));
-requiredElement("new-map").addEventListener("click", () => {
-  persistActive(true);
-  const created = journeyDocument(
-    normalizeDocument({
-      id: freshMapId(new Set(library.maps.map((map) => map.id))),
-      name: "Untitled journey",
-      title: "Untitled journey",
-      composition: "journey",
-      motion: "static",
-      locations: [],
-    }),
-  );
-  library.maps.unshift(entryFromDocument(created));
-  switchTo(created.id, "Started a new journey.");
+const newMapMenu = requiredElement("new-map-menu");
+requiredElement("new-map").addEventListener("click", (event) => {
+  event.stopPropagation();
+  const open = newMapMenu.hasAttribute("hidden");
+  newMapMenu.toggleAttribute("hidden", !open);
+  requiredElement("new-map").setAttribute("aria-expanded", open ? "true" : "false");
 });
+newMapMenu.addEventListener("click", (event) => {
+  const target = event.target;
+  if (!(target instanceof Element)) return;
+  const button = target.closest<HTMLElement>("[data-start]");
+  const start = button?.dataset.start;
+  if (start === "blank" || start === "teton" || start === "sedona" || start === "catalina") {
+    closeNewMapMenu();
+    startMap(start);
+  }
+});
+document.addEventListener("click", () => closeNewMapMenu());
 requiredElement("duplicate-map").addEventListener("click", () => {
   persistActive(true);
   const copy = journeyDocument(
@@ -136,6 +151,7 @@ requiredElement("duplicate-map").addEventListener("click", () => {
   );
   library.maps.unshift(entryFromDocument(copy));
   switchTo(copy.id, `Duplicated ${doc.name}.`);
+  persistActive(true);
 });
 requiredElement("rename-map").addEventListener("click", () => {
   const next = window.prompt("Map name", doc.name);
@@ -157,9 +173,14 @@ requiredElement("delete-map").addEventListener("click", () => {
     return;
   }
   if (!window.confirm(`Delete ${doc.name}?`)) return;
-  library.maps = library.maps.filter((map) => map.id !== doc.id);
-  const next = library.maps[0];
-  switchTo(next.id, "Deleted the map.");
+  const deletedId = doc.id;
+  void deleteDiskMap(deletedId)
+    .then(() => {
+      library.maps = library.maps.filter((map) => map.id !== deletedId);
+      const next = library.maps[0];
+      switchTo(next.id, "Deleted the map.");
+    })
+    .catch(() => setStatus("Could not delete the map file."));
 });
 mapSearch.addEventListener("input", paintMapList);
 mapList.addEventListener("click", (event) => {
@@ -473,16 +494,44 @@ function syncDial(): void {
   applyingDial = false;
 }
 
-function openSample(value: unknown, message: string): void {
+function closeNewMapMenu(): void {
+  newMapMenu.setAttribute("hidden", "");
+  requiredElement("new-map").setAttribute("aria-expanded", "false");
+}
+
+function startMap(start: "blank" | "teton" | "sedona" | "catalina"): void {
   persistActive(true);
-  const opened = journeyDocument(normalizeDocument(value));
-  const existing = library.maps.find((map) => map.id === opened.id);
-  if (existing) {
-    switchTo(existing.id, message);
+  const id = freshMapId(new Set(library.maps.map((map) => map.id)));
+  if (start === "blank") {
+    const created = journeyDocument(
+      normalizeDocument({
+        id,
+        name: "Untitled journey",
+        title: "Untitled journey",
+        composition: "journey",
+        motion: "static",
+        locations: [],
+      }),
+    );
+    library.maps.unshift(entryFromDocument(created));
+    switchTo(created.id, "Started a new journey.");
+    persistActive(true);
     return;
   }
-  library.maps.unshift(entryFromDocument(opened));
-  switchTo(opened.id, message);
+  const sample = start === "teton" ? tetonDocument : start === "sedona" ? sedonaDocument : catalinaDocument;
+  if (!sample) {
+    setStatus("That sample map is not in tools/svg-map/maps.");
+    return;
+  }
+  const opened = journeyDocument(normalizeDocument(sample));
+  const next = journeyDocument({
+    ...opened,
+    id,
+    name: opened.name || opened.title,
+  });
+  library.maps.unshift(entryFromDocument(next));
+  switchTo(next.id, `Started from ${next.name}.`);
+  persistActive(true);
 }
 
 function openImported(value: unknown, message: string): void {
@@ -491,6 +540,7 @@ function openImported(value: unknown, message: string): void {
   opened.id = uniqueLibraryId(library, opened.id);
   library.maps.unshift(entryFromDocument(opened));
   switchTo(opened.id, message);
+  persistActive(true);
 }
 
 function switchTo(id: string, message: string): void {
@@ -513,7 +563,9 @@ function switchTo(id: string, message: string): void {
 }
 
 function persistActive(immediate = false): void {
+  if (!libraryReady) return;
   const write = () => {
+    persistPending = false;
     const updatedAt = new Date().toISOString();
     doc.updatedAt = updatedAt;
     const entry = entryFromDocument(doc, updatedAt);
@@ -523,14 +575,56 @@ function persistActive(immediate = false): void {
     library.activeId = doc.id;
     saveLibrary(library);
     paintMapList();
+    void saveDiskMap(entry.document).catch(() => setStatus("Saved in this browser. The map file did not write."));
   };
   if (immediate) {
     window.clearTimeout(persistTimer);
     write();
     return;
   }
+  persistPending = true;
   window.clearTimeout(persistTimer);
   persistTimer = window.setTimeout(write, 200);
+}
+
+async function startLibrary(): Promise<void> {
+  const browser = loadLibrary();
+  let disk: LibraryMap[] = [];
+  try {
+    disk = await loadDiskMaps();
+  } catch {
+    setStatus("Could not load map files. Using maps saved in this browser.");
+  }
+  tetonDocument = disk.find((map) => map.id === "grand-teton-journey")?.document ?? tetonDocument;
+  sedonaDocument = disk.find((map) => map.id === "sedona-journey")?.document ?? sedonaDocument;
+  catalinaDocument = disk.find((map) => map.id === "catalina-island-journey")?.document ?? catalinaDocument;
+  const merged = new Map<string, LibraryMap>();
+  for (const map of disk) merged.set(map.id, map);
+  for (const map of browser?.maps ?? []) {
+    const current = merged.get(map.id);
+    merged.set(map.id, current ? newerMap(current, map) : map);
+  }
+  let maps = [...merged.values()];
+  if (maps.length === 0) {
+    maps = seedLibrary([tetonDocument, sedonaDocument, catalinaDocument].filter(Boolean)).maps;
+  }
+  const activeId = [loadActiveId(), browser?.activeId ?? "", maps[0]?.id ?? ""].find((id) => maps.some((map) => map.id === id)) ?? "";
+  library = { activeId, maps };
+  for (const map of maps) {
+    const onDisk = disk.find((item) => item.id === map.id);
+    const fromBrowser = browser?.maps.find((item) => item.id === map.id);
+    if (!fromBrowser) continue;
+    if (!onDisk || Date.parse(fromBrowser.updatedAt) > Date.parse(onDisk.updatedAt)) {
+      await saveDiskMap(map.document);
+    }
+  }
+  if (disk.length === 0 && (browser?.maps.length ?? 0) === 0) {
+    for (const map of maps) await saveDiskMap(map.document);
+  }
+  saveLibrary(library);
+  libraryReady = true;
+  const opened = library.maps.find((map) => map.id === library.activeId)?.document ?? library.maps[0]?.document;
+  if (opened) switchTo(opened.id, "Loaded maps from tools/svg-map/maps.");
 }
 
 function paintMapList(): void {
@@ -841,8 +935,10 @@ async function refreshRoads(force = false): Promise<void> {
   roadKey = key;
   roadsLoading = false;
   const legs = collectRoadLegs(doc, geography);
+  const legsChanged = JSON.stringify(legs) !== JSON.stringify(doc.roadLegs ?? []);
   if (legs.length > 0) doc.roadLegs = legs;
   roadCache.set(key, { roads: geography.roads ?? null, legs: doc.roadLegs });
+  if (legsChanged && legs.length > 0) persistActive();
   paintPreview();
   if (missingDriveRoads(doc, geography).length > 0) reportRoadStatus();
   else setStatus(roads ? "Map updated." : "Roads did not load. Drive legs use curves.");
@@ -928,7 +1024,6 @@ function paintPreview(): void {
   const node = preview.querySelector("svg");
   node?.addEventListener("click", onPreviewClick);
   preview.classList.toggle("map-preview-dark", doc.theme === "dark");
-  persistActive();
 }
 
 function journeySvg(theme: ThemeKind, animate: boolean): string {
@@ -1152,6 +1247,9 @@ function requiredSelect(id: string): HTMLSelectElement {
 applyToolTheme();
 paintMapList();
 previewAnimated = doc.motion === "animated";
-saveLibrary(library);
+window.addEventListener("beforeunload", () => {
+  if (libraryReady && persistPending) persistActive(true);
+});
 
+void startLibrary();
 void dialRoot;

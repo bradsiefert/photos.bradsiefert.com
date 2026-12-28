@@ -15,15 +15,15 @@ body {
   line-height: 1.4;
 }
 
-button,
-input,
-select,
-textarea {
+.map-app button:not(.dial-root *),
+.map-app input:not(.dial-root *),
+.map-app select:not(.dial-root *),
+.map-app textarea:not(.dial-root *) {
   font: inherit;
   color: inherit;
 }
 
-button,
+.map-app button:not(.dial-root *):not(.button-secondary):not(.map-list-row):not(.location-handle),
 .map-file {
   border: 0;
   border-radius: 8px;
@@ -35,17 +35,20 @@ button,
 
 .button-secondary,
 .map-file {
+  border: 1px solid #b7bcc3;
+  border-radius: 8px;
   background: transparent;
   color: #121212;
-  border: 1px solid #b7bcc3;
+  padding: 0.45rem 0.75rem;
+  cursor: pointer;
 }
 
-button:hover,
+.map-app button:not(.dial-root *):not(.button-secondary):not(.map-list-row):not(.location-handle):hover,
 .map-file:hover {
   background: #edeeef;
 }
 
-button:not(.button-secondary):hover {
+.map-app button:not(.button-secondary):not(.map-list-row):not(.location-handle):not(.dial-root *):hover {
   background: #343944;
 }
 
@@ -108,6 +111,44 @@ h2 {
   max-height: 18rem;
   overflow: auto;
   padding-right: 0.2rem;
+  scrollbar-width: thin;
+  scrollbar-color: #b7bcc3 #ffffff;
+}
+
+.map-list::-webkit-scrollbar {
+  width: 0.7rem;
+}
+
+.map-list::-webkit-scrollbar-track {
+  background: #ffffff;
+}
+
+.map-list::-webkit-scrollbar-thumb {
+  background: #b7bcc3;
+  border-radius: 8px;
+}
+
+.map-new {
+  position: relative;
+}
+
+.map-new-menu {
+  position: absolute;
+  top: calc(100% + 0.35rem);
+  left: 0;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-width: 11rem;
+  padding: 0.4rem;
+  border: 1px solid #b7bcc3;
+  border-radius: 8px;
+  background: #ffffff;
+}
+
+.map-new-menu[hidden] {
+  display: none;
 }
 
 .map-list-row {
@@ -116,10 +157,13 @@ h2 {
   gap: 0.4rem 0.7rem;
   align-items: start;
   width: 100%;
-  text-align: left;
+  padding: 0.45rem 0.75rem;
+  border: 1px solid #d5d7db;
+  border-radius: 8px;
   background: #ffffff;
   color: #121212;
-  border: 1px solid #d5d7db;
+  text-align: left;
+  cursor: pointer;
 }
 
 .map-list-row:hover,
@@ -189,9 +233,9 @@ h2 {
   flex: 0 0 auto;
 }
 
-input,
-select,
-textarea {
+.map-app input:not(.dial-root *),
+.map-app select:not(.dial-root *),
+.map-app textarea:not(.dial-root *) {
   width: 100%;
   border: 1px solid #b7bcc3;
   border-radius: 8px;
@@ -334,6 +378,7 @@ button.location-handle:hover {
 body.tool-dark {
   background: #121212;
   color: #f4f4f4;
+  color-scheme: dark;
 }
 
 body.tool-dark .map-lede,
@@ -343,7 +388,7 @@ body.tool-dark .map-list-meta {
   color: #b7bcc3;
 }
 
-body.tool-dark button,
+body.tool-dark .map-app button:not(.dial-root *):not(.button-secondary):not(.map-list-row):not(.location-handle),
 body.tool-dark .map-file {
   background: #f4f4f4;
   color: #121212;
@@ -357,24 +402,41 @@ body.tool-dark .map-list-row {
   border-color: #4f5562;
 }
 
-body.tool-dark button:hover,
+body.tool-dark .map-app button:not(.dial-root *):hover,
 body.tool-dark .map-file:hover,
 body.tool-dark .map-list-row:hover,
 body.tool-dark .map-list-row-active {
   background: #242831;
 }
 
-body.tool-dark button:not(.button-secondary):not(.map-list-row):hover {
+body.tool-dark .map-app button:not(.button-secondary):not(.map-list-row):not(.dial-root *):hover {
   background: #d5d7db;
+}
+
+body.tool-dark .map-list {
+  scrollbar-color: #4f5562 #121212;
+}
+
+body.tool-dark .map-list::-webkit-scrollbar-track {
+  background: #121212;
+}
+
+body.tool-dark .map-list::-webkit-scrollbar-thumb {
+  background: #4f5562;
+}
+
+body.tool-dark .map-new-menu {
+  background: #121212;
+  border-color: #4f5562;
 }
 
 body.tool-dark :focus-visible {
   outline-color: #f4f4f4;
 }
 
-body.tool-dark input,
-body.tool-dark select,
-body.tool-dark textarea,
+body.tool-dark .map-app input:not(.dial-root *),
+body.tool-dark .map-app select:not(.dial-root *),
+body.tool-dark .map-app textarea:not(.dial-root *),
 body.tool-dark .location-row,
 body.tool-dark .map-preview {
   background: #121212;

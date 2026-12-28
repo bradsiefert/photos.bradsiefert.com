@@ -19,7 +19,15 @@
         <div class="map-library-bar">
           <h2>Maps</h2>
           <div class="map-toolbar">
-            <button type="button" id="new-map" class="button-secondary">New</button>
+            <div class="map-new">
+              <button type="button" id="new-map" class="button-secondary" aria-expanded="false" aria-controls="new-map-menu">New</button>
+              <div id="new-map-menu" class="map-new-menu" hidden>
+                <button type="button" class="button-secondary" data-start="blank">Blank journey</button>
+                <button type="button" class="button-secondary" data-start="teton">Grand Teton</button>
+                <button type="button" class="button-secondary" data-start="sedona">Sedona</button>
+                <button type="button" class="button-secondary" data-start="catalina">Catalina</button>
+              </div>
+            </div>
             <button type="button" id="duplicate-map" class="button-secondary">Duplicate</button>
             <button type="button" id="rename-map" class="button-secondary">Rename</button>
             <button type="button" id="delete-map" class="button-secondary">Delete</button>
@@ -36,12 +44,6 @@
         </label>
         <div id="map-list" class="map-list" role="listbox" aria-label="Saved maps"></div>
       </section>
-
-      <div class="map-toolbar">
-        <button type="button" id="load-teton" class="button-secondary">Grand Teton</button>
-        <button type="button" id="load-sedona" class="button-secondary">Sedona</button>
-        <button type="button" id="load-catalina" class="button-secondary">Catalina</button>
-      </div>
 
       <div class="map-workspace">
         <section class="map-panel">

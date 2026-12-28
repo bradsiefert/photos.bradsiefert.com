@@ -2,6 +2,7 @@ import { freshMapId, normalizeDocument, serializeDocument } from "./document";
 import type { MapDocument, MotionKind } from "./types";
 
 const STORAGE_KEY = "svg-map-library-v1";
+const ACTIVE_KEY = "svg-map-active-id";
 
 export type LibraryMap = {
   id: string;
@@ -46,6 +47,40 @@ export function loadLibrary(): MapLibrary | null {
 
 export function saveLibrary(library: MapLibrary): void {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(library));
+  localStorage.setItem(ACTIVE_KEY, library.activeId);
+}
+
+export function loadActiveId(): string {
+  return localStorage.getItem(ACTIVE_KEY) ?? "";
+}
+
+export async function loadDiskMaps(): Promise<LibraryMap[]> {
+  const response = await fetch("/__svg-map/maps");
+  if (!response.ok) throw new Error("Could not load maps from disk.");
+  const payload = (await response.json()) as { maps?: Array<{ document?: unknown }> };
+  const used = new Set<string>();
+  return (payload.maps ?? []).flatMap((item) => {
+    const entry = normalizeEntry(item.document ?? item, used);
+    return entry ? [entry] : [];
+  });
+}
+
+export async function saveDiskMap(doc: MapDocument): Promise<void> {
+  const response = await fetch(`/__svg-map/maps/${encodeURIComponent(doc.id)}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: serializeDocument(doc),
+  });
+  if (!response.ok) throw new Error("Could not save the map file.");
+}
+
+export async function deleteDiskMap(id: string): Promise<void> {
+  const response = await fetch(`/__svg-map/maps/${encodeURIComponent(id)}`, { method: "DELETE" });
+  if (!response.ok && response.status !== 404) throw new Error("Could not delete the map file.");
+}
+
+export function newerMap(left: LibraryMap, right: LibraryMap): LibraryMap {
+  return Date.parse(right.updatedAt) > Date.parse(left.updatedAt) ? right : left;
 }
 
 export function entryFromDocument(doc: MapDocument, updatedAt = doc.updatedAt || new Date().toISOString()): LibraryMap {
@@ -65,7 +100,7 @@ export function uniqueLibraryId(library: MapLibrary, preferred: string): string 
   return freshMapId(used);
 }
 
-function normalizeEntry(value: unknown, used: Set<string>): LibraryMap | null {
+export function normalizeEntry(value: unknown, used: Set<string>): LibraryMap | null {
   if (!value || typeof value !== "object") return null;
   const record = value as Record<string, unknown>;
   const source = record.document ?? record;
