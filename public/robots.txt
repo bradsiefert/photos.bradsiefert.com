@@ -1,6 +1,5 @@
 User-agent: *
 Disallow:
-Disallow: /cgi-bin/
 Disallow: /familyandfriends/
 
 User-Agent: GPTBot
