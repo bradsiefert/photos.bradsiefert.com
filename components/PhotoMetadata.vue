@@ -4,9 +4,8 @@
     @mouseenter="isHovered = true"
     @mouseleave="isHovered = false"
   >
-    <NuxtImg :src="resolvedImageSrc" :alt="imageAlt" />
+    <NuxtImg :src="imageSrc" :alt="imageAlt" />
     
-    <!-- Metadata Button (shown on hover) -->
     <button
       v-if="!showOverlay"
       class="metadata-button"
@@ -17,7 +16,6 @@
       <PhImages :size="24" :weight="'regular'" />
     </button>
 
-    <!-- Metadata Overlay -->
     <div
       v-if="showOverlay"
       class="metadata-overlay"
@@ -37,7 +35,7 @@
             <PhCalendarDots :size="12" :weight="'regular'" />
             <span class="metadata-label">date</span>
           </div>
-          <div class="metadata-value">{{ metadata.date || '2025-05-19' }}</div>
+          <div class="metadata-value">2025-05-19</div>
         </div>
         
         <div class="metadata-item">
@@ -45,7 +43,7 @@
             <PhCamera :size="12" :weight="'regular'" />
             <span class="metadata-label">camera</span>
           </div>
-          <div class="metadata-value">{{ metadata.camera || 'SONY A7RIII' }}</div>
+          <div class="metadata-value">SONY A7RIII</div>
         </div>
         
         <div class="metadata-item">
@@ -53,7 +51,7 @@
             <PhCylinder :size="12" :weight="'regular'" />
             <span class="metadata-label">Lens</span>
           </div>
-          <div class="metadata-value">{{ metadata.lens || '70-200mm' }}</div>
+          <div class="metadata-value">70-200mm</div>
         </div>
         
         <div class="metadata-item">
@@ -61,7 +59,7 @@
             <PhAperture :size="12" :weight="'regular'" />
             <span class="metadata-label">Aperture</span>
           </div>
-          <div class="metadata-value">{{ metadata.aperture || 'f/6.3' }}</div>
+          <div class="metadata-value">f/6.3</div>
         </div>
         
         <div class="metadata-item">
@@ -69,7 +67,7 @@
             <PhCameraRotate :size="12" :weight="'regular'" />
             <span class="metadata-label">shutter</span>
           </div>
-          <div class="metadata-value">{{ metadata.shutter || '160th' }}</div>
+          <div class="metadata-value">160th</div>
         </div>
         
         <div class="metadata-item">
@@ -77,7 +75,7 @@
             <PhFilmStrip :size="12" :weight="'regular'" />
             <span class="metadata-label">ISO</span>
           </div>
-          <div class="metadata-value">{{ metadata.iso || '200' }}</div>
+          <div class="metadata-value">200</div>
         </div>
       </div>
     </div>
@@ -85,7 +83,7 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
+import { ref } from 'vue'
 import { 
   PhImages, 
   PhCalendarDots, 
@@ -97,7 +95,7 @@ import {
   PhXCircle 
 } from '@phosphor-icons/vue'
 
-const props = defineProps({
+defineProps({
   imageSrc: {
     type: String,
     required: true
@@ -105,26 +103,7 @@ const props = defineProps({
   imageAlt: {
     type: String,
     required: true
-  },
-  metadata: {
-    type: Object,
-    default: () => ({})
   }
-})
-
-// Resolve the @/ alias path for images
-// In Nuxt/Vite, @/ resolves to project root at build time in static templates
-// When passed as a prop string, Vite doesn't process it, so we need to resolve manually
-const resolvedImageSrc = computed(() => {
-  if (props.imageSrc.startsWith('@/')) {
-    // Convert @/portfolio/... to the actual served path
-    // In Nuxt, @/ resolves to project root, but files need to be accessible
-    // Since portfolio files are at root, they should be accessible via /portfolio/...
-    const pathWithoutAlias = props.imageSrc.replace('@/', '')
-    // Ensure it starts with / for absolute path
-    return pathWithoutAlias.startsWith('/') ? pathWithoutAlias : '/' + pathWithoutAlias
-  }
-  return props.imageSrc
 })
 
 const showOverlay = ref(false)
@@ -172,8 +151,6 @@ const closeOverlay = () => {
   justify-content: center;
   padding: 8px 12px;
   color: var(--color-neutral-darkest);
-  /* background: var(--color-neutral-200); */
-  /* background: linear-gradient(180deg, rgba(247, 247, 247, 0.9) 0%, rgba(213, 215, 219, 0.88) 72%); */
   background: linear-gradient(180deg, var(--color-neutral-200) 0%, var(--color-neutral-300) 72%);
   border: 1px solid var(--color-neutral-500);
   border-radius: 8px;
@@ -229,7 +206,6 @@ const closeOverlay = () => {
   justify-content: center;
   padding: 12px clamp(16px, 24px, 4vw);
   min-width: 0;
-  /* background: linear-gradient(180deg, var(--color-neutral-200) 0%, var(--color-neutral-300) 72%); */
   background: linear-gradient(180deg, rgba(237, 238, 239, 0.8) 0%, rgba(213, 215, 219, 0.88) 72%);
   border: 1px solid var(--color-neutral-500);
   box-shadow: 0 0 12px 0 rgba(12, 12, 12, 0.12);
@@ -333,7 +309,6 @@ const closeOverlay = () => {
   white-space: nowrap;
 }
 
-/* Dark Mode Transitions */
 @media (prefers-reduced-motion: no-preference) {
   .metadata-button,
   .metadata-close-button,
@@ -350,10 +325,8 @@ const closeOverlay = () => {
   }
 }
 
-/* Dark Mode Styles */
 body[dark-mode] {
   .metadata-button {
-    /* background: linear-gradient(180deg, var(--color-neutral-1000) 0%, rgba(25, 27, 34, 0.32) 72.12%); */
     background: var(--color-neutral-500-alpha);
     border: 1px solid var(--color-neutral-800);
   }
@@ -363,7 +336,6 @@ body[dark-mode] {
   }
 
   .metadata-button:hover {
-    /* background: linear-gradient(180deg, var(--color-neutral-900) 0%, rgba(25, 27, 34, 0.5) 72.12%); */
     background-color: var(--color-highlight-1000);
     border-color: var(--color-highlight-800);
     transition: background-color 400ms ease-in-out, border-color 400ms ease-in-out;
@@ -383,4 +355,3 @@ body[dark-mode] {
   }
 }
 </style>
-

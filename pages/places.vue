@@ -2,7 +2,7 @@
   <div class="portfolio">
     <h1 class="sr-only">Places</h1>
     <section class="slider" aria-label="Places photo carousel">
-      <div class="flexslider loading" id="nuxtslider" role="region" aria-roledescription="carousel" aria-label="Places photos">
+      <div class="flexslider loading" role="region" aria-roledescription="carousel" aria-label="Places photos">
         <ul class="slides" aria-live="polite">
           <li><NuxtImg src="/portfolio/places/places-triptowashington1.jpg" alt="Nicole at the beach in La Push, Washington" /></li>
           <li><NuxtImg src="/portfolio/places/places-summerjourneys2013-yellowstonefalls.jpg" alt="Yellowstone Falls at sunset" /></li>
@@ -47,7 +47,7 @@
         </ul>
       </div>
     </section>
-  </div><!-- /portfolio -->
+  </div>
 
   <!-- /portfolio-mobile -->
   <div class="container-fluid portfolio-mobile">
