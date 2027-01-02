@@ -15,13 +15,11 @@
     "@nuxt/image": "^2.2.1",
     "@phosphor-icons/vue": "^2.2.1",
     "nuxt": "^4.7.1",
-    "vue": "^3.5.48",
-    "vue-router": "^4.6.5"
+    "vue": "^3.5.48"
   },
   "devDependencies": {
     "@nuxt/devtools": "3.4.5",
-    "ipx": "^4.1.0",
-    "node-gyp": "^12.2.0"
+    "ipx": "^4.1.0"
   },
   "packageManager": "pnpm@11.24.0"
 }
