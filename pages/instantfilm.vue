@@ -1,4 +1,5 @@
 <template>
+  <div>
   <div class="portfolio">
     <h1 class="sr-only">Instant Film</h1>
     <section class="slider" aria-label="Instant film photo carousel">
@@ -65,6 +66,7 @@
     </div>
   </div>
   <!-- /portfolio-mobile -->
+  </div>
 </template>
 
 <script>

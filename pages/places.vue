@@ -1,4 +1,5 @@
 <template>
+  <div>
   <div class="portfolio">
     <h1 class="sr-only">Places</h1>
     <section class="slider" aria-label="Places photo carousel">
@@ -97,6 +98,7 @@
     </div>
   </div>
   <!-- /portfolio-mobile -->
+  </div>
 </template>
 
 <script>

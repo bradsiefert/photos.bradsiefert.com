@@ -23,7 +23,7 @@
       </div>
 
       <div class="col-md-5 headshot">
-        <img src="@/images/headshot.jpg" class="img-responsive" alt="Brad Siefert Headshot"/>
+        <NuxtImg src="/headshot.jpg" class="img-responsive" alt="Brad Siefert Headshot"/>
       </div>
     </div>
   </div>
