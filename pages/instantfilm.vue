@@ -31,7 +31,7 @@
         </ul>
       </div>
     </section>
-  </div><!-- /portfolio -->
+  </div>
 
   <!-- /portfolio-mobile -->
   <div class="container-fluid portfolio-mobile">

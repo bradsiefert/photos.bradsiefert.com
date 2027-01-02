@@ -1,11 +1,9 @@
 <template>
   <div>
-    <!-- Title -->
     <div class="journal-title">
       <h1>Grand Teton National Park</h1>
     </div>
 
-    <!-- Metadata -->
     <div class="journal-metadata">
       <div class="metadata-item">
         <div class="metadata-header">
@@ -44,7 +42,6 @@
       </div>
     </div>
 
-    <!-- Main horizontal image -->
     <div class="photo-layout-single">
       <div class="photo-item photo-landscape">
         <PhotoMetadata 
@@ -185,25 +182,6 @@
       </div>
     </div>
 
-    <!-- Grid layout 3x4 -->
-    <!-- <div class="photo-layout-grid-3x4">
-      <div class="photo-item photo-landscape">
-        <img src="/portfolio/places/places-summerjourneystetonstrip.jpg" alt="Grand Teton National Park" />
-      </div>
-      <div class="photo-item photo-landscape">
-        <img src="/portfolio/places/places-summerjourneystetonstrip.jpg" alt="Grand Teton National Park" />
-      </div>
-      <div class="photo-item photo-portrait">
-        <img src="/portfolio/people/people-wolfpackretreat2017.jpg" alt="Portrait" />
-      </div>
-      <div class="photo-item photo-portrait">
-        <img src="/portfolio/people/people-wolfpackretreat2017.jpg" alt="Portrait" />
-      </div>
-      <div class="photo-item photo-portrait">
-        <img src="/portfolio/people/people-wolfpackretreat2017.jpg" alt="Portrait" />
-      </div>
-    </div> -->
-
     <!-- Two landscape images -->
     <div class="photo-layout-landscape-2">
       <div class="photo-item photo-landscape">
@@ -264,7 +242,6 @@
       </div>
     </div>
 
-    <!-- Footer -->
     <div class="journal-footer">
       <NuxtLink to="/journal" class="footer-link">← Back to Journal</NuxtLink>
       <div class="divider-line"></div>

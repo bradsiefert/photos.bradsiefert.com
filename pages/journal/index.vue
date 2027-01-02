@@ -5,53 +5,6 @@
       <p class="journal-subtitle">My favorite photo projects over the years.</p>
     </div>
 
-    <!-- Ongoing Section -->
-    <!-- <div class="journal-section" style="margin-top: 16px;">
-      <div class="section-divider">
-        <span class="section-label">Ongoing</span>
-        <div class="divider-line"></div>
-      </div>
-      <div class="journal-grid journal-grid-ongoing">
-        <div class="journal-card">
-          <NuxtLink to="/journal/ongoing/faceless" class="journal-link">
-            <div class="journal-image-wrapper">
-              <NuxtImg src="/portfolio/people/people-the83rd.jpg" alt="Faceless" class="journal-image" />
-              <div class="image-scrim"></div>
-              <div class="image-title">Faceless</div>
-            </div>
-          </NuxtLink>
-        </div>
-        <div class="journal-card">
-          <NuxtLink to="/journal/ongoing/worship" class="journal-link">
-            <div class="journal-image-wrapper">
-              <NuxtImg src="/portfolio/places/places-summerjourneystetonstrip.jpg" alt="Worship" class="journal-image" />
-              <div class="image-scrim"></div>
-              <div class="image-title">Worship</div>
-            </div>
-          </NuxtLink>
-        </div>
-        <div class="journal-card">
-          <NuxtLink to="/journal/ongoing/east-garfield-park" class="journal-link">
-            <div class="journal-image-wrapper">
-              <NuxtImg src="/portfolio/places/places-theloopchicago1.jpg" alt="East Garfield Park" class="journal-image" />
-              <div class="image-scrim"></div>
-              <div class="image-title">East Garfield Park</div>
-            </div>
-          </NuxtLink>
-        </div>
-        <div class="journal-card">
-          <NuxtLink to="/journal/ongoing/logan-square" class="journal-link">
-            <div class="journal-image-wrapper">
-              <NuxtImg src="/portfolio/places/places-goodbyelogansquare1.jpg" alt="Logan Square" class="journal-image" />
-              <div class="image-scrim"></div>
-              <div class="image-title">Logan Square</div>
-            </div>
-          </NuxtLink>
-        </div>
-      </div>
-      
-    </div> -->
-
     <!-- 2025 Section -->
     <div class="journal-section" style="margin-top: 16px;">
       <div class="section-divider">
@@ -659,10 +612,6 @@
   margin-bottom: 16px;
 }
 
-.journal-grid-ongoing {
-  grid-template-columns: repeat(3, 1fr);
-}
-
 .journal-grid-year {
   grid-template-columns: repeat(2, 1fr);
 }
@@ -732,10 +681,6 @@
   animation-delay: calc((0.2s + 0.05s) * 12);
 }
 
-.journal-section:nth-child(15) {
-  animation-delay: calc((0.2s + 0.05s) * 13);
-}
-
 @keyframes fadeInUp {
   to {
     opacity: 1;
@@ -771,10 +716,6 @@
   filter: brightness(0.48);
   opacity: 1;
 }
-
-/* .journal-card:hover .journal-image-wrapper {
-  box-shadow: 0 0 20px 4px var(--color-highlight-300);
-} */
 
 .image-scrim {
   position: absolute;

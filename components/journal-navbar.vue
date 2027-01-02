@@ -18,9 +18,6 @@
   
 </template>
 
-<script setup>
-</script>
-
 <style scoped>
 .journal-detail-nav {
   display: flex;

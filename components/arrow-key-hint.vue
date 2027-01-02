@@ -55,7 +55,6 @@ body[dark-mode] .keycap-key {
   color: var(--color-neutral-300);
 }
 
-/* Hide on mobile */
 @media (max-width: 1023px) {
   .arrow-hint {
     display: none !important;
