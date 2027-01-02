@@ -47,7 +47,7 @@ const toggleDarkMode = (forceValue = null) => {
 
 // Optimized: Simplified initialization
 onMounted(() => {
-  if (!process.client) return
+  if (!import.meta.client) return
   
   // Check storage first, then system preference
   const stored = localStorage.getItem(LIGHTS_OUT)

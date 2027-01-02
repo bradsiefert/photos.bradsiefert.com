@@ -1,4 +1,5 @@
 <template>
+  <div>
   <a href="#main-content" class="skip-link">Skip to main content</a>
   <div id="app-wrapper" :class="{ 'sticky-nav-wrapper': isStickyPage }">
     <div id="centered">
@@ -51,6 +52,7 @@
 
     </div><!-- /centered -->
   </div><!-- /app-wrapper -->
+  </div>
 </template>
 
 <script setup>
@@ -68,7 +70,7 @@ const showArrowHint = computed(() => {
 })
 
 onMounted(() => {
-  if (process.client) {
+  if (import.meta.client) {
     const navbarCollapse = document.querySelector('.navbar-collapse')
     if (navbarCollapse) {
       // Listen to Bootstrap collapse events
