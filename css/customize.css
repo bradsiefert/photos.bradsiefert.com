@@ -11,15 +11,11 @@
   --primitive-gray-1000: #191b22;
   --primitive-gray-black: #121212;
   --primitive-gray-white: #ffffff;
-  --primitive-yellow-100: #fdfdd4;
   --primitive-yellow-200: #f8f990;
   --primitive-yellow-300: #efe85c;
   --primitive-yellow-400: #dbd22d;
-  --primitive-yellow-500: #bfb81f;
-  --primitive-yellow-600: #a3a014;
   --primitive-yellow-700: #817e0f;
   --primitive-yellow-800: #66630a;
-  --primitive-yellow-900: #4a4706;
   --primitive-yellow-1000: #302d03;
   --color-neutral-100: var(--primitive-gray-100);
   --color-neutral-200: var(--primitive-gray-200);
@@ -33,25 +29,12 @@
   --color-neutral-1000: var(--primitive-gray-1000);
   --color-neutral-darkest: var(--primitive-gray-black);
   --color-neutral-lightest: var(--primitive-gray-white);
-  --color-neutral-100-alpha: rgba(56, 56, 56, 0.04);
-  --color-neutral-200-alpha: rgba(31, 44, 56, 0.08);
-  --color-neutral-300-alpha: rgba(8, 20, 43, 0.17);
-  --color-neutral-400-alpha: rgba(7, 25, 49, 0.29);
   --color-neutral-500-alpha: rgba(2, 17, 44, 0.45);
-  --color-neutral-600-alpha: rgba(4, 17, 42, 0.59);
-  --color-neutral-700-alpha: rgba(4, 12, 32, 0.7);
-  --color-neutral-800-alpha: rgba(1, 7, 19, 0.8);
-  --color-neutral-900-alpha: rgba(0, 5, 15, 0.86);
-  --color-neutral-1000-alpha: rgba(2, 4, 13, 0.91);
-  --color-highlight-100: var(--primitive-yellow-100);
   --color-highlight-200: var(--primitive-yellow-200);
   --color-highlight-300: var(--primitive-yellow-300);
   --color-highlight-400: var(--primitive-yellow-400);
-  --color-highlight-500: var(--primitive-yellow-500);
-  --color-highlight-600: var(--primitive-yellow-600);
   --color-highlight-700: var(--primitive-yellow-700);
   --color-highlight-800: var(--primitive-yellow-800);
-  --color-highlight-900: var(--primitive-yellow-900);
   --color-highlight-1000: var(--primitive-yellow-1000);
   
   /* Divider pattern - consistent dashed line */
@@ -162,7 +145,6 @@ html, body, #__nuxt {
   height: 100%;
 }
 
-/* Modern Flexbox wrapper for vertical centering */
 #app-wrapper {
   position: relative;
   display: flex;
@@ -343,16 +325,6 @@ html, body, #__nuxt {
     opacity: 1;
     animation: none;
   }
-
-  .page-enter-active,
-  .page-leave-active {
-    transition: none;
-  }
-
-  .page-enter-from,
-  .page-leave-to {
-    opacity: 1;
-  }
 }
 
 .content p {
@@ -450,16 +422,8 @@ h2, .h2 {
   display: block;
 }
 
-.badge {
-  font-size: 12px;
-  margin-left: 2px;
-  background-color: var(--color-neutral-800);
-  padding: 3px 7px 4px;
-}
-
 /* ---------- Media Query for 1024px and Above --------- */
 
-/* Make Sidebar Nav Vertical */
 @media (min-width: 1024px) {
   .navbar-header {
     float: none;
@@ -468,10 +432,6 @@ h2, .h2 {
   .sidebar-nav .navbar .navbar-collapse {
     padding: 0;
     max-height: none;
-  }
-
-  .sidebar-nav .navbar ul:not {
-    display: block;
   }
 
   .navbar-nav > li {
@@ -518,8 +478,6 @@ h2, .h2 {
 /* ---------- Media Query for 1023px and Below --------- */
 
 @media (max-width: 1023px) {
-
-  /* Mobile layout adjustments */
   #app-wrapper {
     display: block;
     padding: 0;
@@ -541,26 +499,31 @@ h2, .h2 {
     width: auto;
     max-width: none;
     padding: 0;
-    display: none; /* Kills the Desktop Portfolio */
+    display: none;
   }
 
   .content {
-    margin: 0 auto 24px;
-    width: 95%;
+    margin: 0 auto 32px;
+    width: 100%;
     max-width: none;
     min-height: 0;
-    padding: 32px;
-    font-size: 15px;
+    padding: 48px 24px;
+    font-size: 17px;
     line-height: 1.5;
+  }
+
+  .content p {
+    margin-bottom: 32px;
   }
 
   h1 {
-    font-size: 28px;
+    font-size: 32px;
   }
 
   h2 {
-    font-size: 18px;
+    font-size: 20px;
     line-height: 1.5;
+    margin-bottom: 8px;
   }
 
   .headshot {
@@ -597,9 +560,12 @@ h2, .h2 {
   }
 
   .navbar-nav > li > a {
-    margin-top: 30px;
+    display: inline-block;
+    margin-top: 2px;
+    margin-bottom: 2px;
+    padding: 8px 15px;
+    font-size: 16px;
     line-height: 24px;
-    padding: 5px 15px;
   }
 
   .navbar-brand {
@@ -624,62 +590,13 @@ h2, .h2 {
   .portfolio-mobile li {
     margin-bottom: 4px;
   }
-
-  .navbar-nav > li > a {
-    font-size: 14px;
-    line-height: 24px;
-  }
 }
 
 /* ---------- Media Query for above Mobile --------- */
 
 @media (min-width: 1024px) {
   .portfolio-mobile {
-    display: none; /* Kills the Mobile Portfolio */
-  }
-}
-
-/* ---------- Media Query for Mobile --------- */
-
-@media (max-width: 1023px) {
-  .navbar-nav > li > a {
-    display: inline-block;
-    padding-top: 8px;
-    padding-bottom: 8px;
-    margin-top: 2px;
-    line-height: 24px;
-    margin-bottom: 2px;
-  }
-
-  .content {
-    margin: 0 auto 32px;
-    width: 100%;
-    max-width: none;
-    min-height: 0;
-    padding: 48px 24px;
-  }
-
-  .navbar-nav > li > a {
-    font-size: 16px;
-  }
-
-  .content {
-    font-size: 17px;
-    line-height: 1.5;
-  }
-
-  .content p {
-    margin-bottom: 32px;
-  }
-
-  h1 {
-    font-size: 32px;
-  }
-
-  h2 {
-    font-size: 20px;
-    line-height: 1.5;
-    margin-bottom: 8px;
+    display: none;
   }
 }
 
@@ -725,7 +642,6 @@ h2, .h2 {
 }
 
 /* ---------- Dark Mode Transitions --------- */
-/* Additional transitions for elements that change in dark mode */
 @media (prefers-reduced-motion: no-preference) {
   .skip-link,
   .sidebar-nav .navbar li a.router-link-active.active,
@@ -773,12 +689,10 @@ body[dark-mode] {
     }
   }
 
-  /* Sticky nav dark mode background */
   .sticky-nav-wrapper .sidebar-nav {
     background-color: var(--color-neutral-darkest) !important;
   }
 
-  /* Journal page dark mode styles */
   .journal-page {
     color: var(--color-neutral-lightest) !important;
   }

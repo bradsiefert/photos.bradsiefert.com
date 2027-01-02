@@ -5,8 +5,6 @@ export default defineNuxtConfig({
       htmlAttrs: {
           lang: 'en',
       },
-      charset: 'utf-8',
-      viewport: 'width=device-width, initial-scale=1',
       title: 'Brad Siefert / Photography',
       meta: [
         { name: 'description', content: "I'm a Chicago-based photographer and Product Designer experienced in portraits, landscapes, travel, long-exposure, and instant film photography." },
@@ -34,12 +32,9 @@ export default defineNuxtConfig({
   image: {
     quality: 81,
     format: ['avif', 'webp'],
-    // Provider is set via NUXT_IMAGE_PROVIDER environment variable
-    // Defaults to 'ipx' for local dev, 'netlify' for Netlify builds (set in netlify.toml)
     // @ts-ignore - process.env is available at build time
     provider: process.env.NUXT_IMAGE_PROVIDER || 'ipx'
   },
-  // Enable SSR for static site generation
   ssr: true,
   srcDir: '.',
   compatibilityDate: '2025-10-09',
